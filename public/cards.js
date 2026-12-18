@@ -1,7 +1,8 @@
 // The ways on the screen: colours and icons of the six ways and the four places, the three cards, the row of what the heroine has.
 // The words of a rule are made of a template (lang/*.js) and the numbers of POWER, so they never drift from the rules.
 import { t, lang } from './kit/i18n.js';
-import { W, POWER, SLOTS, LINKS } from './sim.js';
+import { W, POWER, SLOTS, LINKS, TALIS, VOWS } from './sim.js';
+import { DEEDS } from './meta.js';
 
 export const TINT = { hunt: '#ff9a3c', pack: '#ffe066', trap: '#7ddc6a', echo: '#b79bff', blood: '#ff4d6d', storm: '#62d0ff', breath: '#ff3d9a' };
 const S = 'fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"';
@@ -127,3 +128,53 @@ export function partsPauseHtml(g, bowIcon, bowName, bowText, bowTint) {
 }
 // the two parts as two icons with names, for the end of a run
 export const partsChips = (g, bowIcon, bowName, bowTint) => `<span class="own pt" style="color:${bowTint}" title="${bowName(g.bow || '')}">${bowIcon(g.bow || '')}</span>` + (g.part2 ? `<span class="own pt" style="color:${PART_TINT[g.part2]}" title="${partName(g.part2)}">${partIcon(g.part2)}</span>` : '');
+
+// ---------- the meta: talismans, vows, deeds - a tile, a name and a rule line each; numbers from POWER ----------
+export const TAL_TINT = { 'omen.hunt': TINT.hunt, 'omen.pack': TINT.pack, 'omen.trap': TINT.trap, 'omen.echo': TINT.echo, 'omen.blood': TINT.blood, 'omen.storm': TINT.storm,
+  look: '#fff3a8', spring: '#8be08a', bold: '#ff8a5c', knot: '#ffd36a', grit: '#d2a679', heart: '#ff5c7a', early: '#ffe27a', ripe: '#a6e3b4', second: '#ffd9a0' };
+export const VOW_TINT = { fast: '#ffb04a', crowd: '#ff8fb0', tough: '#9fb4ff', dry: '#7ad0ff', narrow: '#c8a2ff' };
+const TALI = {
+  look: PART_ICON.eye,
+  spring: `<path d="M7 3.500h10M7 20.500h10M8 7.500l8 2.200-8 3 8 3-8 2.200" ${PS}/>`,
+  bold: '<path d="M12 2c.8 4.200 6.200 6 6.200 12a6.200 6.200 0 01-12.400 0c0-3 1.800-4.200 2.200-7 1.800.8 3 2 3.800 4 1.400-2.600 1.200-5.800.2-9z"/>',
+  knot: `<circle cx="8.500" cy="12" r="5.500" ${PS}/><circle cx="15.500" cy="12" r="5.500" ${PS}/>`,
+  grit: `<path d="M12 2.500l8 4.500v10l-8 4.500-8-4.500V7z" ${PS}/><path d="M12 6.500l-2 5 3 1-2 5" ${PS} stroke-width="1.800"/>`,
+  heart: '<path d="M12 21C4 15 1 11.500 1 7.500A5.500 5.500 0 0112 5a5.500 5.500 0 0111 2.500C23 11.500 20 15 12 21z"/><path d="M12 9v6M9 12h6" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>',
+  early: `<path d="M6 3.500h12v5a6 6 0 01-12 0zM12 14.500v4M8 21h8M6 6H3v1.500a3 3 0 003 3M18 6h3v1.500a3 3 0 01-3 3" ${PS}/>`,
+  ripe: `<path d="M12 21V11M12 11C12 6.500 8.500 4 4 4c0 4.500 3 7 8 7M12 15c0-4 3-6.500 8-6.500 0 4.500-3 7.500-8 6.500" ${PS}/>`,
+  second: `<path d="M20 12a8 8 0 11-2.600-5.900M20.500 3.500v4.500H16" ${PS}/><path d="M12 16.500c-3-2.200-4-3.500-4-4.800a2 2 0 013.700-1 2 2 0 014.300 1c0 1.300-1 2.600-4 4.800z" transform="translate(0 -.5)"/>`,
+};
+const VOWI = {
+  fast: `<path d="M4 5l7 7-7 7M12 5l7 7-7 7" ${PS}/>`,
+  crowd: '<circle cx="8" cy="9" r="3"/><circle cx="16.500" cy="9" r="3"/><circle cx="12" cy="16.500" r="3"/>',
+  tough: `<path d="M12 2.500l8 3v6c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10v-6z" ${PS}/>`,
+  dry: `<path d="M12 2.500C9 7 5.500 10.500 5.500 15a6.500 6.500 0 0013 0C18.500 10.500 15 7 12 2.500z" ${PS}/><path d="M3.500 3.500l17 17" ${PS}/>`,
+  narrow: `<path d="M4 4.500l6.500 7.500-6.500 7.500M20 4.500L13.500 12l6.500 7.500" ${PS}/>`,
+};
+const OMEN = (w) => `<circle cx="12" cy="12" r="10.500" fill="none" stroke="currentColor" stroke-width="1.400" opacity=".45"/><g transform="translate(5.500 5.500) scale(.54)">${ICON[w]}</g>`;
+export const talIcon = (id) => svg(id.startsWith('omen.') ? OMEN(id.slice(5)) : TALI[id] || TALI.look);
+export const vowIcon = (id) => svg(VOWI[id] || VOWI.fast);
+export const capIcon = () => svg(`<circle cx="12" cy="12" r="9" ${PS} stroke-dasharray="3 3"/><path d="M12 7.500v9M7.500 12h9" ${PS}/>`);
+export const lockIcon = () => svg('<rect x="5" y="10.500" width="14" height="10.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 018 0v2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>');
+export const starIcon = () => svg('<path d="M12 2l2.900 6.300 6.800.8-5 4.700 1.300 6.800L12 17.200 6 20.600l1.300-6.800-5-4.700 6.800-.8z"/>');
+export const checkIcon = () => svg(`<path d="M4.500 12.500l5 5 10-11" ${PS} stroke-width="3"/>`);
+export const moreIcon = () => svg(`<rect x="3.500" y="5" width="12" height="15" rx="2.500" ${PS}/><path d="M18.500 8.500v10M21 11v7" ${PS} opacity=".6"/>`);
+export const TAL_IDS = Object.keys(TALIS), VOW_IDS = [...VOWS];
+export const talName = (id) => t('tl.' + id);
+export const vowName = (id) => t('vw.' + id);
+const TALNUMS = { look: () => [P.look], heart: () => [P.heart], knot: () => [P.knotMul], second: () => [P.secondHearts] };
+const VOWNUMS = { fast: () => [Math.round((1 - P.fastMul) * 100)], crowd: () => [P.crowd], tough: () => [Math.round((P.toughMul - 1) * 100)], dry: () => [Math.round(P.dryMul * 100)] };
+export const talText = (id) => (id.startsWith('omen.') ? fill(t('tl.omen.d'), [P.omen]) : fill(t(`tl.${id}.d`), (TALNUMS[id] || (() => []))()));
+export const vowText = (id) => fill(t(`vw.${id}.d`), (VOWNUMS[id] || (() => []))());
+export const deedName = (id) => t('dd.' + id);
+export const deedText = (id) => t(`dd.${id}.d`);
+export const PRICE_DOTS = (id) => `<span class="dots">${Array.from({ length: TALIS[id] }, () => '<i></i>').join('')}</span>`;
+export const DEED_PRIZE = Object.fromEntries(DEEDS.map((d) => [d.id, d.prize]));
+// the pause: what is worn and what is sworn, as chips
+export const kitPauseHtml = (g) => {
+  const chips = [...g.talis].map((id) => `<span class="kc" style="color:${TAL_TINT[id]}">${talIcon(id)}<b>${talName(id)}</b></span>`)
+    .concat([...g.vows].map((id) => `<span class="kc vw" style="color:${VOW_TINT[id]}">${vowIcon(id)}<b>${vowName(id)}</b></span>`));
+  return chips.length ? `<li class="kt">${chips.join('')}</li>` : '';
+};
+// the plaque of a talisman that has just saved her
+export const talPlaque = (id) => `<small>${t('meta.kind.talis')}</small><span class="tb" style="color:${TAL_TINT[id]}">${talIcon(id)}<b style="color:#fff">${talName(id)}</b></span>`;

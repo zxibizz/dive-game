@@ -37,3 +37,29 @@ test('every second part has a name, an icon, a colour and a rule line with all i
   }
   for (const [code, words] of Object.entries(GAME_LANGS)) for (const k of ['part1.title', 'part2.title']) assert.ok(words[k], `${code} ${k}`);
 });
+test('every talisman, vow and deed has a name, a rule line with all its numbers and an icon, in every language', async () => {
+  const { TAL_IDS, VOW_IDS, TAL_TINT, VOW_TINT, talName, talText, talIcon, vowName, vowText, vowIcon, deedName, deedText, DEED_PRIZE } = await import('../public/cards.js');
+  const { GAME_LANGS } = await import('../public/lang.js');
+  const { DEED_IDS } = await import('../public/meta.js');
+  const { TALIS, VOWS } = await import('../public/sim.js');
+  assert.deepEqual(TAL_IDS, Object.keys(TALIS)); assert.deepEqual(VOW_IDS, VOWS); assert.equal(DEED_IDS.length, 11);
+  const plain = (x) => x.replace(/<[^>]*>/g, '');
+  for (const id of TAL_IDS) { assert.ok(TAL_TINT[id], `colour of ${id}`); assert.ok(/<(path|circle|rect|ellipse)/.test(talIcon(id)), `icon of ${id}`); const x = talText(id); assert.ok(!/\{|undefined|NaN/.test(x) && !/^tl\./.test(x) && !/^tl\./.test(talName(id)), `${id}: ${x}`); }
+  for (const id of VOW_IDS) { assert.ok(VOW_TINT[id]); assert.ok(/<(path|circle)/.test(vowIcon(id))); const x = vowText(id); assert.ok(!/\{|undefined|NaN/.test(x) && !/^vw\./.test(x) && !/^vw\./.test(vowName(id)), `${id}: ${x}`); }
+  for (const id of DEED_IDS) { assert.ok(DEED_PRIZE[id], `prize of ${id}`); assert.ok(!/^dd\./.test(deedName(id)) && !/^dd\./.test(deedText(id)), id); }
+  const keys = [...TAL_IDS.flatMap((id) => [`tl.${id}`, id.startsWith('omen.') ? 'tl.omen.d' : `tl.${id}.d`]), ...VOW_IDS.flatMap((id) => [`vw.${id}`, `vw.${id}.d`]), ...DEED_IDS.flatMap((id) => [`dd.${id}`, `dd.${id}.d`]),
+    'meta.pick', 'meta.deed.l', 'meta.more', 'meta.slot', 'meta.kind.bow', 'meta.kind.talis', 'meta.kind.cap', 'meta.cap', 'meta.cap.d', 'meta.took.bow', 'meta.took.talis', 'meta.took.cap', 'meta.nofit', 'meta.deeds', 'meta.vows', 'meta.tal', 'meta.lock.pick', 'meta.lock.deed', 'meta.owed'];
+  for (const [code, words] of Object.entries(GAME_LANGS)) {
+    for (const k of keys) { assert.ok(words[k], `${code} ${k}`); assert.ok(!/undefined/.test(words[k]), `${code} ${k}`); }
+    assert.ok(plain(words['meta.deed.l']).includes('{0}') && words['meta.deed.l'].includes('{1}'), code);
+  }
+});
+test('an old save becomes a profile that keeps the record, the wins and the part', async () => {
+  const { fresh, mend, kitOf } = await import('../public/meta.js');
+  const p = fresh({ best: 6, wins: 2, bow: 'needle', tapped: true });
+  assert.equal(p.best, 6); assert.equal(p.wins, 2); assert.equal(p.bow, 'needle'); assert.ok(p.deeds.includes('win')); assert.equal(p.cap, 4);
+  const shut = fresh({ best: 1, wins: 0, bow: 'spool' });   // a part that is closed now stays closed
+  assert.equal(shut.bow, ''); assert.equal(kitOf(shut).bow, '');
+  assert.deepEqual(mend(JSON.parse(JSON.stringify(p))), p);
+  assert.equal(mend(undefined).runs, 0);
+});

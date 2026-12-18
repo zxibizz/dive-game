@@ -9,21 +9,26 @@ import { initAudio, note, burst, knock, haptic, semi, vary } from './kit/audio.j
 import { load, save, loadSettings } from './kit/store.js';
 import { initUpdate, home as updateHome } from './kit/update.js';
 import { addIcons } from './kit/icons.js';
-import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
+import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel, sheet, doneButton } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
-import { TINT, PART_TINT, DMG_NAME, cardHtml, partCardHtml, partsPauseHtml, partsChips, ownHtml, pauseHtml, linkBadge } from './cards.js';
-import { BOW_IDS, BOW_TINT, bowTile, bowName, bowText, bowIcon } from './bows.js';
+import { TINT, PART_TINT, DMG_NAME, cardHtml, partCardHtml, partsPauseHtml, partsChips, ownHtml, pauseHtml, linkBadge, TAL_TINT, VOW_TINT, TAL_IDS, VOW_IDS, talIcon, vowIcon, capIcon, lockIcon, starIcon, checkIcon, moreIcon, talName, vowName, talText, vowText, deedName, deedText, DEED_PRIZE, PRICE_DOTS, kitPauseHtml, talPlaque } from './cards.js';
+import { CAP_MAX, PLAIN, DEED_IDS, fresh, mend, settle, pickOpen, wear, pickBow, vow, kitOf, used, canVow } from './meta.js';
+import { TALIS } from './sim.js';
+import { BOW_IDS, BOW_TINT, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
 addIcons();
+const ask = new URLSearchParams(location.search);
 const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
+const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once; meta: the profile of meta.js
 delete progress.seen;   // an old save may carry it; it is not written any more
+let P = progress.meta ? mend(progress.meta) : fresh(progress);   // an old save (no `meta`) makes a fresh profile that keeps the record, the wins and the part
+const CHECKS = ['bot', 'at', 'seed', 'cards', 'bow', 'act', 'talis', 'vows'];
+const commit = () => { if (CHECKS.some((k) => ask.has(k))) return; Object.assign(progress, { best: P.best, wins: P.wins, bow: P.bow, meta: P }); save(SAVE_KEY, progress); };
 const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
-const ask = new URLSearchParams(location.search);
 
 // ---------- sound: every attack being shown has a voice of its own ----------
 const panOf = (x) => ((x ?? W / 2) / W - 0.5) * 0.8;
@@ -79,6 +84,8 @@ const SOUND = {
   bump: (e) => { knock(0.7, { f: 330, pan: panOf(e.x) }); haptic(12); },
   actready: () => { note(1319, { vol: 0.045, dur: 0.35 }); note(1760, { vol: 0.03, dur: 0.4, delay: 0.07 }); },
   trip: (e) => { note(660, { type: 'triangle', vol: 0.12, dur: 0.12, to: 180, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 3000, f1: 6000, vol: 0.1, dur: 0.06, pan: panOf(e.x) }); haptic(14); },
+  second: () => { knock(1.2, { f: 110 }); [0, 4, 7, 12, 16].forEach((n, i) => note(semi(523, n), { type: 'triangle', vol: 0.15, dur: 0.5, delay: 0.05 + i * 0.06 })); haptic(45); },
+  bonus: (e) => { if (e.id !== 'second') soft('bonus', () => note(semi(1047, e.id === 'bold' ? 4 : e.id === 'grit' ? 2 : 0), { type: 'sine', vol: 0.035, dur: 0.18, to: 1319 })); },
   wake: (e) => soft('wake', () => note(220, { type: 'square', vol: 0.05, dur: 0.18, to: 330, lp: 900, pan: panOf(e.x) })),
 };
 
@@ -130,18 +137,25 @@ let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, a
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
 const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
-const kit = () => ({ bow: ask.has('bow') ? ask.get('bow') : chosen(), act: ask.has('act') ? ask.get('act') : 'push' });   // ?bow= and ?act= are for checks
+const kit = () => {   // the profile's kit; ?bow=, ?act=, ?talis=a,b and ?vows=a,b are for checks
+  const k = kitOf(P);
+  if (ask.has('bow')) k.bow = ask.get('bow');
+  if (ask.has('act')) k.act = ask.get('act');
+  if (ask.has('talis')) k.talis = ask.get('talis').split(',').filter(Boolean);
+  if (ask.has('vows')) k.vows = ask.get('vows').split(',').filter(Boolean);
+  return k;
+};
 function start() {
   const k = kit();
   g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0, Math.max(0, Math.min(ROOMS.length - 1, Number(ask.get('at')) | 0)), null, k);
   cam.set = false;
-  checking = ['bot', 'at', 'seed', 'cards', 'bow', 'act'].some((k) => ask.has(k));   // a run set up by the address is not a record
+  checking = CHECKS.some((k) => ask.has(k));   // a run set up by the address is not a record
   auto = ask.has('bot') ? bot(ask.get('bot'), 'focus', g.bow) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
-  fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
+  hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
   quality.reset(); cards();
 }
 function cards() {
-  mode = 'pick'; lift(); hud();
+  mode = 'pick'; lift(); hud(); hidePlaque();
   const parts = g.pick.some((c) => c.part);   // the prize of the first boss: three parts of the crossbow
   $('pickT').textContent = parts ? t('part2.title') : g.room < 0 ? t('first') : t('choose');
   $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${c.part ? PART_TINT[c.part] : TINT[c.way || c.id]}">${c.part ? partCardHtml(c) : cardHtml(c, g.me.hp)}</button>`).join('');
@@ -160,10 +174,10 @@ function take(i) {
 $('cards').addEventListener('click', (e) => { const b = e.target.closest('.pc'); if (b && mode === 'pick' && waitT <= 0) take(Number(b.dataset.i)); });
 on('btnReroll', () => { if (mode === 'pick' && waitT <= 0) { reroll(g); cards(); } });
 function hud() {
-  const s = `${g.me.hp}|${g.part.i}|${JSON.stringify(g.own)}`;
+  const s = `${g.me.hp}|${g.max}|${g.part.i}|${JSON.stringify(g.own)}`;
   if (s === shown) return;
   shown = s;
-  $('hearts').innerHTML = Array.from({ length: RULES.hearts }, (_, i) => `<i${i < g.me.hp ? '' : ' class="no"'}></i>`).join('');
+  $('hearts').innerHTML = Array.from({ length: g.max }, (_, i) => `<i${i < g.me.hp ? '' : ' class="no"'}></i>`).join('');
   $('where').innerHTML = ROOMS.map((_, i) => `<i class="${i < g.part.i ? 'done' : i === g.part.i ? 'now' : ''}${i === 4 || i === ROOMS.length - 1 ? ' boss' : ''}"></i>`).join('');
   $('build').innerHTML = ownHtml(g);
 }
@@ -198,7 +212,7 @@ function update(dt) {
     if (auto) reflex(g);
     const [x, y] = auto ? auto(g, STEP) : push();
     step(g, x, y, STEP);
-    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; }
+    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; if (e.k === 'bonus') bonus(e); if (e.k === 'second') secondFlash(); }
     g.events.length = 0;
   }
   if ((runT += dt) > 0.4 && !g.me.queue) { run = 0; runT = 0; }
@@ -247,34 +261,158 @@ loop((dt, now) => {
 
 // ---------- screens ----------
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const chosen = () => (BOW_IDS.includes(progress.bow) ? progress.bow : '');
+const sub = (str, ...v) => str.replace(/\{(\d)\}/g, (_, i) => v[i]);
+const hidePlaque = () => { const p = $('plaque'); p.hidden = true; p.classList.remove('on'); $('flash').hidden = true; document.querySelectorAll('.bb').forEach((x) => x.remove()); };
+// ---------- what a talisman did in the fight: a badge over her; the second chance: a flash, a plaque with the name ----------
+function bonus(e) {
+  if (e.id === 'second') return;   // it has its own, bigger one
+  const el = document.createElement('div');
+  el.className = 'bb'; el.style.color = TAL_TINT[e.id] || '#fff'; el.innerHTML = talIcon(e.id);
+  el.style.left = (box.x + e.x * box.k) / c.dpr + 'px'; el.style.top = ((e.y - cam.top) * box.k) / c.dpr - 56 + "px";
+  el.addEventListener('animationend', () => el.remove()); document.body.append(el);
+}
+function secondFlash() {
+  const f = $('flash'); f.hidden = false; f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+  f.onanimationend = () => { f.hidden = true; };
+  const p = $('plaque'); p.innerHTML = talPlaque('second'); p.hidden = false; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
+}
+// ---------- the pieces of the meta: a part, a talisman or room as a tile ----------
+const itemOf = (id) => id === 'cap' ? { kind: 'cap', icon: capIcon(), tint: '#ffe08a', name: t('meta.cap'), text: t('meta.cap.d') }
+  : TALIS[id] ? { kind: 'talis', icon: talIcon(id), tint: TAL_TINT[id], name: talName(id), text: talText(id) }
+  : { kind: 'bow', icon: bowIcon(id), tint: BOW_TINT[id], name: bowName(id), text: bowText(id) };
+const chTile = (id, i) => { const o = itemOf(id); return `<button class="ch" data-i="${i}" style="--c:${o.tint}"><span class="ic">${o.icon}</span><span class="tx"><small>${t('meta.kind.' + o.kind)}</small><b>${o.name}</b><span class="rl">${o.text}</span></span></button>`; };
+let taking = false;
+// the three to choose from in `host`; a tap takes one at once; the next three come on the same place, then `done`
+function showChoice(host, done) {
+  const tiles = [...P.choice];
+  host.innerHTML = tiles.map(chTile).join('');
+  host.onclick = (e) => {
+    const b = e.target.closest('.ch'); if (!b || taking || !P.choice) return;
+    taking = true;
+    const i = Number(b.dataset.i), id = tiles[i], o = itemOf(id);
+    let q = pickOpen(P, i, Math.random), fit = true;
+    if (o.kind === 'bow') q = pickBow(q, id); else if (o.kind === 'talis') { q = wear(q, id); fit = q.worn.includes(id); }
+    P = q; commit();
+    [...host.children].forEach((x) => { if (x !== b) x.classList.add('gone'); });
+    b.classList.add('took'); b.classList.toggle('no', !fit);
+    b.querySelector('.rl').textContent = t(!fit ? 'meta.nofit' : 'meta.took.' + o.kind);
+    SOUND.taken(); haptic(20);
+    if (!fit) { const s = $('slots'); s.classList.remove('shake'); void s.offsetWidth; s.classList.add('shake'); }
+    setTimeout(() => {
+      taking = false;
+      if (P.choice) showChoice(host, done);
+      else { [...host.children].forEach((x) => { if (x !== b) x.remove(); }); done(); }
+    }, 750);
+  };
+}
+// ---------- home ----------
+let hint1 = null;   // what the line under the parts says: a locked part tells how it opens
+const prizeOf = (id) => DEED_IDS.find((d) => DEED_PRIZE[d] === id);
+const lockText = (id) => { const d = prizeOf(id); return d ? sub(t('meta.lock.deed'), deedName(d), deedText(d)) : t('meta.lock.pick'); };
 function bows() {
-  const b = chosen();
-  $('bows').innerHTML = BOW_IDS.map((id) => bowTile(id, id === b)).join('');
-  $('bowD').innerHTML = `<b>${bowName(b)}</b>${bowText(b)}`;
+  const b = P.bow;
+  $('bows').innerHTML = BOW_IDS.map((id) => {
+    const open = !id || P.open.includes(id), key = id || PLAIN, won = P.bowWins[key] !== undefined;
+    const star = won ? `<span class="st">${starIcon()}${P.bowWins[key] || ''}</span>` : '';
+    return `<button class="bw${open && id === b ? ' on' : ''}${open ? '' : ' lock'}" data-b="${id}" style="color:${BOW_TINT[id || '']}" aria-label="${bowName(id)}" aria-pressed="${open && id === b}">${bowIcon(id)}${open ? '' : `<span class="lk">${lockIcon()}</span>`}${star}</button>`;
+  }).join('');
+  $('bowD').innerHTML = hint1 !== null ? `<b>${bowName(hint1)}</b>${lockText(hint1)}` : `<b>${bowName(b)}</b>${bowText(b)}`;
 }
 $('bows').addEventListener('click', (e) => {
   const el = e.target.closest('.bw'); if (!el) return;
-  progress.bow = el.dataset.b; save(SAVE_KEY, progress); bows(); haptic(8); note(semi(523, BOW_IDS.indexOf(progress.bow) * 2), { type: 'triangle', vol: 0.08, dur: 0.15 });
+  const id = el.dataset.b;
+  if (id && !P.open.includes(id)) { hint1 = id; bows(); haptic(8); note(180, { type: 'triangle', vol: 0.06, dur: 0.12 }); return; }
+  hint1 = null; P = pickBow(P, id); commit(); bows(); haptic(8); note(semi(523, BOW_IDS.indexOf(id) * 2), { type: 'triangle', vol: 0.08, dur: 0.15 });
 });
+function slots() {
+  const s = $('slots'), free = Math.max(0, P.cap - used(P));
+  s.style.gridTemplateColumns = `repeat(${P.cap}, 1fr)`;
+  s.innerHTML = P.worn.map((id) => `<span class="wt" style="grid-column: span ${TALIS[id]}; color:${TAL_TINT[id]}">${talIcon(id)}</span>`).join('') + Array.from({ length: free }, () => '<span class="sc"></span>').join('');
+}
+function homeRows() {
+  slots();
+  const o = $('btnOwed'); o.hidden = !(P.owed > 0 && P.choice);
+  if (!o.hidden) o.innerHTML = `${moreIcon()}${t('meta.owed')}${P.owed > 1 ? ' ×' + P.owed : ''}`;
+  $('btnDeeds').innerHTML = `${checkIcon()}${t('meta.deeds')} ${P.deeds.length}/${DEED_IDS.length}`;
+  const v = $('btnVows'); v.hidden = !canVow(P);
+  v.innerHTML = `${vowIcon('narrow')}${t('meta.vows')}${P.vows.length ? ' ' + P.vows.length : ''}`;
+}
 function showHome() {
-  mode = 'home'; g = null; show('home');
-  $('best').textContent = progress.wins ? `${t('wins')}: ${progress.wins}` : progress.best ? `${t('best')}: ${progress.best} / ${ROOMS.length}` : '';
-  bows();
+  mode = 'home'; g = null; hidePlaque(); hint1 = null; show('home');
+  $('best').textContent = P.wins ? `${t('wins')}: ${P.wins}` : P.best ? `${t('best')}: ${P.best} / ${ROOMS.length}` : '';
+  bows(); homeRows();
   updateHome();
 }
+// ---------- sheets: talismans, deeds, vows, and the choice that waits ----------
+const msheet = (id, label) => { const s = sheet(id, { label, cls: 'msheet' }); return s; };
+const talSheet = msheet('talSheet', t('meta.tal')); let talSel = null;
+function talDraw() {
+  const rule = talSel ? (P.open.includes(talSel) ? `<b>${talName(talSel)}</b>${talText(talSel)}` : `<b>${talName(talSel)}</b>${lockText(talSel)}`) : '';
+  talSheet.card.innerHTML = `<div class="hd"><span>${t('meta.tal')}</span><span class="ms">${P.worn.map((id) => Array.from({ length: TALIS[id] }, () => `<i style="background:${TAL_TINT[id]}"></i>`).join('')).join('')}${'<i></i>'.repeat(Math.max(0, P.cap - used(P)))}</span></div><div class="msc"><div class="tg">${TAL_IDS.map((id) => {
+    const open = P.open.includes(id);
+    return `<button class="tt${open ? '' : ' lock'}${P.worn.includes(id) ? ' on' : ''}${talSel === id ? ' sel' : ''}" data-id="${id}" style="--c:${TAL_TINT[id]}"><span class="ti">${talIcon(id)}</span>${talName(id)}${PRICE_DOTS(id)}${open ? '' : `<span class="lk">${lockIcon()}</span>`}</button>`;
+  }).join('')}</div></div><p class="rule">${rule}</p>`;
+  talSheet.card.append(doneButton(() => talSheet.close()));
+}
+talSheet.card.addEventListener('click', (e) => {
+  const b = e.target.closest('.tt'); if (!b) return;
+  const id = b.dataset.id; talSel = id; let bad = false;
+  if (P.open.includes(id)) {
+    const q = wear(P, id);
+    if (q.worn.includes(id) === P.worn.includes(id)) bad = true;
+    else { P = q; commit(); haptic(8); note(semi(659, q.worn.includes(id) ? 4 : -2), { type: 'triangle', vol: 0.08, dur: 0.15 }); }
+  } else { haptic(8); note(180, { type: 'triangle', vol: 0.06, dur: 0.12 }); }
+  const sc = talSheet.card.querySelector('.msc').scrollTop; talDraw(); talSheet.card.querySelector('.msc').scrollTop = sc;
+  if (bad) { talSheet.card.querySelector('.ms').classList.add('shake'); haptic(25); note(150, { type: 'square', vol: 0.05, dur: 0.12, lp: 600 }); }
+});
+const talOpen = () => { talSel = null; talDraw(); talSheet.show(); };
+on('slots', talOpen);
+const deedSheet = msheet('deedSheet', t('meta.deeds'));
+function prizeIcon(id) { return id === 'cap' ? [capIcon(), '#ffe08a'] : id === 'pick' ? [moreIcon(), '#ffd24a'] : TALIS[id] ? [talIcon(id), TAL_TINT[id]] : [bowIcon(id), BOW_TINT[id]]; }
+function deedOpen() {
+  deedSheet.card.innerHTML = `<div class="hd"><span>${t('meta.deeds')}</span><span class="num">${P.deeds.length}/${DEED_IDS.length}</span></div><div class="msc"><div class="dl">${DEED_IDS.map((id) => {
+    const [ic, tint] = prizeIcon(DEED_PRIZE[id]), done = P.deeds.includes(id);
+    return `<div class="dr${done ? ' done' : ''}" style="--c:${tint}"><span class="ti">${ic}</span><span class="tx"><b>${deedName(id)}</b><span class="d">${deedText(id)}</span></span>${done ? `<span class="ck">${checkIcon()}</span>` : ''}</div>`;
+  }).join('')}</div></div>`;
+  deedSheet.card.append(doneButton(() => deedSheet.close())); deedSheet.show();
+}
+on('btnDeeds', deedOpen);
+const vowSheet = msheet('vowSheet', t('meta.vows'));
+function vowDraw() {
+  vowSheet.card.innerHTML = `<div class="hd"><span>${t('meta.vows')}</span></div><div class="msc"><div class="dl">${VOW_IDS.map((id) => {
+    const on = P.vows.includes(id);
+    return `<button class="vr${on ? ' on' : ''}" data-id="${id}" style="--c:${VOW_TINT[id]}" role="switch" aria-checked="${on}"><span class="ti">${vowIcon(id)}</span><span class="tx"><b>${vowName(id)}</b><span class="d">${vowText(id)}</span></span><span class="sw" aria-hidden="true" ${on ? 'aria-checked="true"' : ''}></span></button>`;
+  }).join('')}</div></div>`;
+  vowSheet.card.append(doneButton(() => vowSheet.close()));
+}
+vowSheet.card.addEventListener('click', (e) => { const b = e.target.closest('.vr'); if (!b) return; P = vow(P, b.dataset.id); commit(); haptic(8); note(semi(523, P.vows.includes(b.dataset.id) ? 5 : 0), { type: 'triangle', vol: 0.08, dur: 0.15 }); vowDraw(); });
+on('btnVows', () => { vowDraw(); vowSheet.show(); });
+const choiceSheet = msheet('choiceSheet', t('meta.pick'));
+on('btnOwed', () => {
+  if (!P.choice) return;
+  choiceSheet.card.innerHTML = `<h3>${t('meta.pick')}</h3><div class="msc"><div class="chs" id="homeChs"></div></div>`;
+  showChoice($('homeChs'), () => setTimeout(() => choiceSheet.close(), 500));
+  choiceSheet.show();
+});
+for (const s of [talSheet, deedSheet, vowSheet, choiceSheet]) { const o = s.el; new MutationObserver(() => { if (o.hidden) homeRows(), bows(); }).observe(o, { attributes: true, attributeFilter: ['hidden'] }); }
 function finish() {
-  const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1;
-  mode = 'end'; lift();
-  if (!checking) { progress.best = Math.max(progress.best, g.part.i + 1); if (won) progress.wins++; save(SAVE_KEY, progress); }
+  const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1, before = P;
+  mode = 'end'; lift(); hidePlaque();
+  let news = [];
+  if (!checking) { const r = settle(P, g, Math.random); P = r.p; news = r.deeds; commit(); }
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = partsChips(g, bowIcon, bowName, BOW_TINT[g.bow || '']) + ownHtml(g);
   $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(DMG_NAME[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
+  const prize = (id) => (id === 'pick' || (id === 'cap' && before.cap >= CAP_MAX) || before.open.includes(id) ? t('meta.more') : id === 'cap' ? t('meta.slot') : itemOf(id).name);
+  $('endDeeds').innerHTML = news.map((d) => `<p>${sub(t('meta.deed.l'), deedName(d), prize(DEED_PRIZE[d]))}</p>`).join('');
+  const pk = $('endPick'); pk.hidden = !P.choice; $('endScroll').scrollTop = 0;
+  taking = false;
+  if (P.choice) showChoice($('endChs'), () => {});
   show('end');
 }
 let from = 'play';
-function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; $('pauseB').innerHTML = partsPauseHtml(g, bowIcon, bowName, bowText, BOW_TINT[g.bow || '']) + pauseHtml(g); $('pause').hidden = false; } }
+function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; hidePlaque(); $('pauseB').innerHTML = kitPauseHtml(g) + partsPauseHtml(g, bowIcon, bowName, bowText, BOW_TINT[g.bow || '']) + pauseHtml(g); $('pause').hidden = false; } }
 on('btnPause', pause); on('btnPickPause', pause);
 on('btnResume', () => { mode = from; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);

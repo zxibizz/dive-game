@@ -155,6 +155,10 @@ export function effect(e) {
     add({ k: 'fan', x: m.x + m.dx * 0.5, y: m.y + m.dy * 0.5 - 0.15, a, life: 0.2 });
     add({ k: 'blast', x: m.x + m.dx * 0.8, y: m.y + m.dy * 0.8 - 0.15, r: 0.7, c: '#ffd9a0', life: 0.16 }); dots(m.x + m.dx * 0.9, m.y + m.dy * 0.9, 6, '#ffb070');
   }
+  if (e.k === 'second') {   // the second chance: a big gold flash, the ring of the push and a shower of sparks
+    add({ k: 'blast', x: e.x, y: e.y, r: e.r * 0.8, c: C.gold, life: 0.4 }); add({ k: 'ring', x: e.x, y: e.y, r: e.r, c: C.gold, life: 0.55 }); add({ k: 'ring', x: e.x, y: e.y, r: e.r * 0.6, c: '#fff', life: 0.35 });
+    add({ k: 'star', x: e.x, y: e.y - 0.6, r: 1.6, life: 0.3 }); dots(e.x, e.y - 0.4, 24, C.gold);
+  }
   if (e.k === 'twin') { add({ k: 'ring', x: e.x, y: e.y, r: 1.3, c: ECHO, life: 0.4 }); add({ k: 'spark', x: e.x, y: e.y - 1, c: ECHO, r: 0.9, life: 0.3 }); dots(e.x, e.y - 0.5, 10, ECHO); }
   if (e.k === 'echo') { const c = copyC(); add({ k: 'ring', x: e.x, y: e.y, r: 2, c, life: 0.45 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#fff6ee', life: 0.3 }); add({ k: 'blast', x: e.x, y: e.y, r: 1, c, life: 0.25 }); dots(e.x, e.y, 8, c); }
   if (e.k === 'overkill') { add({ k: 'blast', x: e.x, y: e.y - 0.6, r: 2.8, c: BLOOD, life: 0.4 }); add({ k: 'ring', x: e.x, y: e.y, r: 3.2, c: BLOOD, life: 0.4 }); add({ k: 'star', x: e.x, y: e.y - 0.9, r: 1.3, life: 0.25 }); dots(e.x, e.y - 0.6, 18, BLOOD); }
