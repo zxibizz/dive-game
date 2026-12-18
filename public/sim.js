@@ -1,7 +1,7 @@
 // The run without a screen: ten parts of one unbroken descent, three kinds of creatures, a boss in the middle and at the end.
 // The hero shoots the nearest creature while standing; a run close to creatures charges a volley that stopping lets go.
 // Builds are made of ways (Hades-like): six ways, four places (the shot, the volley, the run, the act); a card sits in one place and
-// changes it: hunt marks and executes, pack calls the fireflies and the wolf, trap lays bombs and gins, echo, blood and storm come next.
+// changes it: hunt marks and executes, pack calls the fireflies and the wolf, trap lays bombs and gins, echo repeats, blood pays hearts for strength, storm strikes, freezes and burns.
 // Two ways at once make a link. The third step of a card is its peak.
 // Units: the world is W wide and grows upwards (y falls, it runs through the whole run), the hero is 0.36 in radius, time is
 // in seconds. A part is a stretch of the world between two gates: creatures stand in sleeping groups, a cleared part leaves a prize
@@ -12,9 +12,11 @@
 // A kit (`create(seed, at, sign, { bow, act })`): a bow part changes how the volley flies, the act is a move the screen calls with act(g) when g.actReady.
 // Events for the picture: act {id,x,y,r}, actready, shove {id,x,y,ax,ay}, bump {x,y,id}, reverse {x,y,r} (a pop turned on the creatures), back {x,y} (a shuttle bolt turns),
 // snare {ax,ay,bx,by}, snarearm {}, trip {x,y,ax,ay,bx,by}, snareend, mark {id,x,y}, exec {id,x,y}, pet {kind,x,y}, bite {x,y}, rush {x,y}, bomb {x,y,r}, blast {x,y,r,how},
-// ginset {x,y}, ginsnap {x,y}, hit {x,y,how,dmg}, dead {x,y,r,kind}.
+// ginset {x,y}, ginsnap {x,y}, hit {x,y,how,dmg}, dead {x,y,r,kind}, hurt {x,y,by} (a heart lost), give {x,y} (a heart paid), twin {x,y}, zap {ax,ay,x,y}, freeze {x,y,r}, overkill {x,y} (a charged volley goes), echo {x,y} (a volley comes again), iceboom {x,y}.
+// The echo's copies carry `copy: true` (event act/shot/volley/snare/trip too) and never make copies of their own.
 // Fields for the picture: g.own[slot] = { way, step }, g.bow, g.act, g.actReady, g.actFill (0..1), g.snare {ax,ay,bx,by,t,armed}, bolt.back, foe.shove / foe.stun / foe.mark (seconds),
-// zone.rev, me.spool, g.pets [{id,kind:'fly'|'wolf',x,y,a,t,life,src}], g.bombs [{x,y,t,fuse,r}], g.gins [{x,y,t}], g.puffs (the trail, for storm).
+// zone.rev, me.spool, me.over (0..1, blood: the second charge), g.pets [{id,kind:'fly'|'wolf',x,y,a,t,life,src}], g.bombs [{x,y,t,fuse,r,copy}], g.gins [{x,y,t}], g.puffs [{x,y,t,r,life,src}] (the trail and burning ground),
+// g.twins [{id,x,y,t,life}] (the echo's double), g.echoRays [the snare's second ray, like g.snare with copy:true], foe.ice / foe.mark / foe.fire (seconds), bolt.copy, bomb.copy.
 export const W = 10, BOSS_LEN = 13.5;
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
@@ -46,7 +48,7 @@ export const ROOMS = [   // groups of a part; hp multiplies the creatures' healt
 // ---------- the ways: six directions, four places; a card sits in a place and changes the shot, the volley, the run or the act ----------
 export const WAYS = ['hunt', 'pack', 'trap', 'echo', 'blood', 'storm'];
 export const SLOTS = ['shot', 'volley', 'run', 'act'];
-export const READY = ['hunt', 'pack', 'trap'];   // the ways the cards deal so far; echo, blood and storm are for the next part of the work
+export const READY = [...WAYS];   // the ways the cards deal
 export const BOWS = {   // the parts of the crossbow: `volley` — it has a volley a stop lets go; without one, a full charge turns into a unit of the act at once
   shuttle: { volley: true }, needle: { volley: true }, snare: { volley: true }, shot: { volley: true },
   stride: { volley: false }, spool: { volley: false },
@@ -62,7 +64,16 @@ export const POWER = {   // two numbers are for the first and the second step
   bombEvery: [6, 4], bomb: [6, 10], bombR: [1.5, 1.9], fuse: 0.9, pullR: 3.2, pull: 4.2,   // trap: a bomb under every n-th bolt; damage, blast radius, fuse; the pull of the peak
   gins: [1, 2], ginHold: [1.5, 2], ginDmg: 4, ginR: 0.75, ginLife: 12, ginMax: 4, ginBoom: 8, ginBoomR: 1.6,
   runBomb: [3.5, 2.5], runNear: 3.2, frags: 4, frag: 2, shoveBoom: [6, 9], shoveBoomR: 1.6, shoveHold: 1.5,
-  // what storm will use (kept working): zap, jump, freeze, chill, burn and the trail
+  // echo: a bolt in n is doubled (and tripled at the peak); the volley comes again after a second at this share; a double of her stands where she set off; the ring strikes again
+  echoEvery: [3, 2], echoFan: 0.14, echoVol: [0.6, 1], echoGap: 1, echoNear: 0.6, twinLife: [3, 5], twinDmg: 0.7, twinEvery: 0.35, twinStill: 0.4, twinCap: 2, echoAct: [0.6, 1], echoActGap: 0.6, echoWide: 1.5,
+  // blood: more damage for each heart lost; the second charge of the volley (what it costs, what it does); a finishing touch on the run; the push
+  bloodDmg: [0.15, 0.22], bloodTempo: 1.5, bloodLow: 2, bloodMul: [2.5, 3.5], bloodKills: 2, bloodKill: [0.2, 0.3], bloodTouch: 0.9, bloodPush: [3, 2], pushWin: 1.5,
+  // storm: lightning on every n-th bolt (to how many), the chill of a volley, the fire behind her, the lightning of the push
+  stormEvery: [4, 3], stormJump: [2, 3], stormR: 3.5, zap: 2.5, stormFreeze: 1, chillNeed: [4, 2], iceBoomR: 1.6, iceBoom: 5, trailStep: 0.6, trailR: 0.5, trailBoomR: 1.1, trailBoom: 1.5, actZap: 4, actFreeze: 1.5,
+  // the links
+  houndMul: 2, houndMark: 3, twiceGap: 0.4, wrath: 8, trophy: 5, kennel: 2, kennelBite: 0.8, scorchLife: 2, scorchR: 1.1,
+  // the limits: copies, bombs and the like never run away
+  boltCap: 70, bombCap: 14, petCap: 20, laterCap: 60, puffCap: 60, rayCap: 3,
   jump: 0.9, jumpR: 2.4, iceMore: 1.6, ice: 1.8, puff: 0.45, puffLife: 1.8, burn: 4,
   shuttle: 1.3,                                      // shuttle: the share of the volley's damage a bolt does, on each way
   needle: 1.15, needleLen: 12,                       // needle: the share of the summed damage; how far it flies
@@ -79,7 +90,7 @@ const lv = (pair, s) => pair[Math.min(2, s) - 1];   // a pair of numbers: the fi
 
 // ---------- the cards: what they offer ----------
 const mix = (g, a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(g.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const places = (g) => SLOTS.filter((s) => s !== 'act' || g.act);
+const places = (g, way) => SLOTS.filter((s) => (s !== 'act' || g.act) && (s !== 'volley' || way !== 'blood' || !g.bow || BOWS[g.bow].volley));   // blood's volley needs a bow with a volley
 function card(g, way, slot) {   // what the way's card in that place is now: an empty place — step 1; the same way — one step on; another way — a swap at the same step, 2 at most
   const o = g.own[slot];
   if (!o) return { way, slot, step: 1 };
@@ -95,7 +106,7 @@ function linkOf(g, c) {   // the link this card switches on (both its ways are t
 export function offer(g, want) {
   const cards = [], used = new Set(), swaps = () => cards.filter((c) => c.swap).length;
   const add = (way, free) => {
-    const list = mix(g, places(g).filter((s) => !used.has(s))).map((s) => card(g, way, s)).filter((c) => c && (free || !c.swap || !swaps()));
+    const list = mix(g, places(g, way).filter((s) => !used.has(s))).map((s) => card(g, way, s)).filter((c) => c && (free || !c.swap || !swaps()));
     list.sort((a, b) => (a.swap ? 1 : 0) - (b.swap ? 1 : 0));
     if (!list.length) return false;
     cards.push(list[0]); used.add(list[0].slot);
@@ -110,7 +121,7 @@ export function offer(g, want) {
   }
   for (let n = 0; n < 3 && swaps() > 1; n++) {   // a card of another place in place of a second swap, if there is one
     const i = cards.findIndex((c) => c.swap), rest = new Set(cards.filter((_, j) => j !== i).map((c) => c.slot));
-    const alt = mix(g, (w ? [w] : []).concat(mix(g, READY)).flatMap((x) => places(g).filter((sl) => !rest.has(sl)).map((sl) => card(g, x, sl)))).filter((c) => c && !c.swap)[0];
+    const alt = mix(g, (w ? [w] : []).concat(mix(g, READY)).flatMap((x) => places(g, x).filter((sl) => !rest.has(sl)).map((sl) => card(g, x, sl)))).filter((c) => c && !c.swap)[0];
     if (!alt) break;
     cards[i] = alt;
   }
@@ -125,7 +136,14 @@ export function choose(g, i) {
   const c = g.pick && g.pick[i];
   if (!c) return;
   if (c.id === 'breath') heal(g, RULES.breath);
-  else { g.own[c.slot] = { way: c.way, step: c.step }; g.cnt[c.slot] = 0; }
+  else {
+    const old = g.own[c.slot];
+    if (old && old.way !== c.way) {   // a swap: what the old card keeps going goes with it
+      g.pets = g.pets.filter((p) => p.src !== c.slot); g.me.over = 0;
+      if (c.slot === 'run') { g.twins = []; g.puffs = g.puffs.filter((p) => p.src !== 'run'); }
+    }
+    g.own[c.slot] = { way: c.way, step: c.step }; g.cnt[c.slot] = 0;
+  }
   g.pick = null;
   if (g.room < 0) { g.room = 0; g.events.push({ k: 'room', n: 0 }); }   // the first card: the dive begins
   else if (g.picks > 0) { g.picks--; g.want = undefined; g.pick = offer(g); g.events.push({ k: 'pick' }); }   // a danger gives two in a row
@@ -205,10 +223,10 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
     foes: [], bolts: [], zones: [], bubble: null,
-    puffs: [], puffT: 0, pets: [], bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
+    puffs: [], puffT: 0, pets: [], twins: [], echoRays: [], push: null, how: '', bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
     bow: BOWS[kit.bow] ? kit.bow : '', act: ACTS.includes(kit.act) ? kit.act : '', actReady: false, actFill: 0, actN: 0, snare: null,
   };
-  g.me.spool = 0; g.me.sum = 0; g.me.dist = 0;
+  g.me.spool = 0; g.me.sum = 0; g.me.dist = 0; g.me.over = 0; g.me.size = 0;
   if (g.act) { g.actReady = true; g.actFill = 1; }
   g.part = build(g, at, sign);
   seal(g);
@@ -350,7 +368,19 @@ function hurtMe(g, by) {
   if (m.safe > 0 || g.over) return;
   m.hp--; g.hits++; g.clean = false; m.safe = RULES.hurt;
   g.events.push({ k: 'hurt', x: m.x, y: m.y, by });
-  if (m.hp <= 0) { g.over = 'lost'; g.events.push({ k: 'lost' }); }
+  if (m.hp <= 0) { g.over = 'lost'; g.events.push({ k: 'lost' }); return; }
+  lostHeart(g, 'hit');
+}
+function lostHeart(g, how) {   // a heart is gone (a blow, or paid by the hero); blood listens, and the wrath link strikes every creature in reach
+  emit(g, 'hurt', how);
+  if (linked(g, 'wrath')) for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && !f.sleep && seen(g, f)) zap(g, f, POWER.wrath, g.me);
+}
+function give(g) {   // the hero pays a heart (never the last one)
+  const m = g.me;
+  if (m.hp <= 1) return false;
+  m.hp--; g.events.push({ k: 'give', x: m.x, y: m.y });
+  lostHeart(g, 'give');
+  return true;
 }
 export function hit(g, f, dmg, how) {
   if (f.born > 0 || f.hp <= 0) return;
@@ -359,12 +389,14 @@ export function hit(g, f, dmg, how) {
   if (f.ice > 0) dmg *= POWER.iceMore;
   if (f.mark > 0) dmg *= POWER.markMul;   // a mark: everything hurts more
   g.dealt[how] = (g.dealt[how] || 0) + Math.min(dmg, f.hp);
-  f.hp -= dmg; f.flash = 0.12;
+  f.hp -= dmg; f.flash = 0.12; g.how = how;
   g.events.push({ k: 'hit', x: f.x, y: f.y, how, dmg, weak: f.stuck > 0 });
   if (f.hp <= 0) die(g, f);
 }
 function die(g, f) {
   g.kills++;
+  if (g.push && g.how === 'push' && g.t - g.push.t <= POWER.pushWin) g.push.kills++;   // kills of one push, for blood
+  if (linked(g, 'trophy') && (f.mark > 0 || f.slain) && (g.cnt.trophy = (g.cnt.trophy || 0) + 1) % POWER.trophy === 0) heal(g, 1);
   g.events.push({ k: 'dead', x: f.x, y: f.y, r: f.r, kind: f.kind });
   onKill(g, f);
 }
@@ -373,7 +405,7 @@ function slay(g, f, how = 'exec') {   // an execution: the creature dies; the bo
   g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y });
   if (f.kind === 'boss') { hit(g, f, RULES.volleyDmg * RULES.volley, how); return; }
   if (f.sleep) wake(g, f.grp);
-  g.dealt[how] = (g.dealt[how] || 0) + f.hp; f.hp = 0;
+  g.dealt[how] = (g.dealt[how] || 0) + f.hp; f.hp = 0; f.slain = true; g.how = how;
   die(g, f);
 }
 function mark(g, f, t) {
@@ -394,16 +426,25 @@ export function targets(g) {
   return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);
 }
-function shoot(g, f, dmg, big, da) {   // da: the turn off the line to the mark, when the bow sets it
-  const m = g.me, a = Math.atan2(f.y - m.y, f.x - m.x) + (da !== undefined ? da : big ? (g.rnd() - 0.5) * 0.5 : 0), bow = big ? g.bow : '';
-  m.dx = Math.cos(a); m.dy = Math.sin(a);
-  const b = { x: m.x + m.dx * 0.4, y: m.y + m.dy * 0.4, vx: m.dx * RULES.bolt, vy: m.dy * RULES.bolt, to: f, dmg, big, how: big ? 'volley' : 'shot', vol: big ? g.vol : null, t: 0, go: 0 };
+const bloodDmg = (g) => { const c = g.own.shot; return c && c.way === 'blood' ? 1 + lv(POWER.bloodDmg, c.step) * Math.max(0, RULES.hearts - g.me.hp) : 1; };   // blood in the shot: more from each lost heart
+const tempo = (g) => { const c = g.own.shot; return c && c.way === 'blood' && c.step >= 3 && g.me.hp <= POWER.bloodLow ? POWER.bloodTempo : 1; };   // and at the peak a faster hand when low
+const later = (g, t, fn) => { if (g.later.length < POWER.laterCap) g.later.push({ t, fn }); };
+// o: { from: {x,y} (a double shoots from where it stands), copy (a copy of a bolt: it makes no copies, leaves no bombs), vol (the volley it belongs to) }
+function shoot(g, f, dmg, big, da, o = {}) {   // da: the turn off the line to the mark, when the bow sets it
+  if (o.copy && g.bolts.length >= POWER.boltCap) return;
+  const m = g.me, from = o.from || m, a = Math.atan2(f.y - from.y, f.x - from.x) + (da !== undefined ? da : big ? (g.rnd() - 0.5) * 0.5 : 0), bow = big ? g.bow : '';
+  const ux = Math.cos(a), uy = Math.sin(a), vol = big ? o.vol || g.vol : null;
+  if (!o.from) { m.dx = ux; m.dy = uy; }
+  if (big && vol && vol.mul) dmg *= vol.mul;
+  const b = { x: from.x + ux * 0.4, y: from.y + uy * 0.4, vx: ux * RULES.bolt, vy: uy * RULES.bolt, to: f, dmg: dmg * bloodDmg(g), big, how: big ? 'volley' : 'shot', vol, t: 0, go: 0 };
+  if (o.copy) b.copy = true;
   if (bow === 'shuttle') Object.assign(b, { pierce: 1, shuttle: 1, back: false, seen: new Set(), range: RULES.reach, life: 3.5 });
   else if (bow === 'needle') Object.assign(b, { pierce: 1, seen: new Set(), range: POWER.needleLen, life: 2.5 });
   else if (bow === 'shot') Object.assign(b, { range: POWER.shotR, straight: 1 });
-  if (!big) onShot(g, b);
+  if (!big && !o.copy) onShot(g, b);
   g.bolts.push(b);
-  g.events.push({ k: big ? 'volley' : 'shot', x: m.x, y: m.y });
+  g.events.push({ k: big ? 'volley' : 'shot', x: from.x, y: from.y, copy: !!o.copy });
+  return b;
 }
 // ---------- what the cards do ----------
 const near = (g, x, y, r, skip) => g.foes.filter((f) => f !== skip && f.born <= 0 && f.hp > 0 && hyp(f.x - x, f.y - y) < r + f.r)
@@ -425,10 +466,10 @@ function freeze(g, f, len = POWER.ice) {
 }
 function chill(g, f, need, len) { if (f.ice <= 0 && f.warm <= 0 && ++f.chill >= need * (f.kind === 'boss' ? 5 : 1)) freeze(g, f, len); }
 function burn(g, f, dps) { hit(g, f, dps * 0.25, 'burn'); }
-function puff(g, x, y, r = POWER.puff, life = POWER.puffLife, dps = POWER.burn) { g.puffs.push({ x, y, t: 0, r, life, dps }); }
+function puff(g, x, y, r = POWER.puff, life = POWER.puffLife, dps = POWER.burn, src = '') { if (g.puffs.length >= POWER.puffCap) g.puffs.shift(); const q = { x, y, t: 0, r, life, dps, src }; g.puffs.push(q); return q; }
 export const STORM = { zap, jump, freeze, chill, burn, puff, blast, near };
 
-// every case has one place: the card of a place listens to the events it names (shot, shotHit, volley, volleyHit, run, act, shoved, kill, bite)
+// every case has one place: the card of a place listens to the events it names (shot, shotHit, volley, volleyHit, run, act, shoved, kill, bite, hurt: a heart is lost — how is 'hit' or 'give')
 function emit(g, ev, ...a) {
   for (const s of SLOTS) { const c = g.own[s], fn = c && CARDS[c.way] && CARDS[c.way][s] && CARDS[c.way][s][ev]; if (fn) fn(g, c.step, ...a); }
 }
@@ -437,7 +478,7 @@ const onShotHit = (g, b, f) => emit(g, 'shotHit', b, f);
 const onVolley = (g, vol) => emit(g, 'volley', vol);   // a volley is let go, full or partial: vol {full}
 const onVolleyHit = (g, f, vol) => emit(g, 'volleyHit', f, vol);   // a bolt of the volley, the ray of the snare, or (without a volley) everything within 3
 const onRun = (g, ev, way) => emit(g, 'run', ev, way);   // ev: 'start' (from standing), 'go' (every step, `way` is its length), 'stop'
-const onAct = (g, thrown) => emit(g, 'act', thrown);   // the push has gone off; thrown — those it threw
+const onAct = (g, thrown, struck) => emit(g, 'act', thrown, struck);   // the push has gone off; thrown — those it threw, struck — all the ring touched (the boss too: it is struck, not thrown)
 const onShoved = (g, f, how, rock) => emit(g, 'shoved', f, how, rock);   // a thrown creature stopped ('stop') or struck ('bump', `rock` — against a rock)
 const onKill = (g, f) => emit(g, 'kill', f);
 const onBite = (g, p, f) => emit(g, 'bite', p, f);
@@ -445,13 +486,21 @@ const tick = (g, slot) => (g.cnt[slot] = (g.cnt[slot] || 0) + 1);
 const nearest = (g, f) => near(g, f.x, f.y, 99, f).find((o) => seen(g, o));
 
 function summon(g, kind, src, x, y, life, to) {
+  if (g.pets.length >= POWER.petCap) return null;
+  if (linked(g, 'kennel')) life *= POWER.kennel;   // the beasts and the double stay longer
   const p = { id: ++g.id, kind, src, x, y, a: 0, t: 0, life, cd: 0.2, to: to || null };
   g.pets.push(p); g.events.push({ k: 'pet', kind, x, y });
   return p;
 }
 function plant(g, x, y, s, o = {}) {
+  if (g.bombs.length >= POWER.bombCap) return;
   const b = { x, y, t: 0, fuse: POWER.fuse, r: lv(POWER.bombR, s), dmg: lv(POWER.bomb, s), ...o };
   g.bombs.push(b); g.events.push({ k: 'bomb', x, y, r: b.r });
+}
+function boom(g, x, y, r, dmg, copy) {   // a blast of the trap: with `scorch` it leaves burning ground; with `twice` it goes off again (a copy never does)
+  blast(g, x, y, r, dmg, 'boom');
+  if (linked(g, 'scorch')) puff(g, x, y, Math.min(r, POWER.scorchR), POWER.scorchLife, POWER.burn);
+  if (!copy && linked(g, 'twice')) later(g, POWER.twiceGap, () => boom(g, x, y, r, dmg, true));
 }
 function lay(g, x, y, s) {
   if (g.gins.length >= POWER.ginMax) g.gins.shift();
@@ -484,7 +533,7 @@ const CARDS = {   // way → place → events
       shotHit(g, s, b, f) { if (s >= 3 && b.rush) mark(g, f, POWER.markLen); },
     },
     act: {   // those thrown are marked; at the peak a blow on a rock executes the half-dead
-      act(g, s, thrown) { for (const f of thrown) mark(g, f, lv(POWER.actMark, s)); },
+      act(g, s, thrown, struck) { for (const f of struck) mark(g, f, lv(POWER.actMark, s)); },
       shoved(g, s, f, how, rock) { if (s >= 3 && how === 'bump' && rock && f.hp > 0 && f.hp < f.max * POWER.bumpKill) slay(g, f); },
     },
   },
@@ -509,10 +558,10 @@ const CARDS = {   // way → place → events
       bite(g, s, p) { if (s >= 3 && p.src === 'run') g.me.charge = Math.min(1, g.me.charge + POWER.runCharge); },
     },
     act: {   // the push lets fireflies go on those thrown (and a wolf at the peak)
-      act(g, s, thrown) {
-        if (!thrown.length) return;
-        for (let i = 0; i < lv(POWER.actFlies, s); i++) summon(g, 'fly', 'act', g.me.x, g.me.y, POWER.actFlyLife, thrown[i % thrown.length]);
-        if (s >= 3) summon(g, 'wolf', 'act', g.me.x, g.me.y, POWER.actWolf, thrown[0]);
+      act(g, s, thrown, struck) {
+        if (!struck.length) return;
+        for (let i = 0; i < lv(POWER.actFlies, s); i++) summon(g, 'fly', 'act', g.me.x, g.me.y, POWER.actFlyLife, struck[i % struck.length]);
+        if (s >= 3) summon(g, 'wolf', 'act', g.me.x, g.me.y, POWER.actWolf, struck[0]);
       },
     },
   },
@@ -535,33 +584,127 @@ const CARDS = {   // way → place → events
         if (g.cnt.runBomb >= lv(POWER.runBomb, s)) { g.cnt.runBomb = 0; plant(g, g.me.x, g.me.y, s, { frag: s >= 3 }); }
       },
     },
-    act: {   // the thrown blows up where it stopped; the peak: and stands
+    act: {   // the thrown blows up where it stopped; the peak: and stands; the boss is not thrown, it blows up where it is
+      act(g, s, thrown, struck) { for (const f of struck) if (f.kind === 'boss') boom(g, f.x, f.y, POWER.shoveBoomR, lv(POWER.shoveBoom, s), false); },
       shoved(g, s, f) {
-        blast(g, f.x, f.y, POWER.shoveBoomR, lv(POWER.shoveBoom, s), 'boom');
+        boom(g, f.x, f.y, POWER.shoveBoomR, lv(POWER.shoveBoom, s), false);
         if (s >= 3 && f.hp > 0 && f.kind !== 'boss') f.stun = Math.max(f.stun, POWER.shoveHold);
       },
     },
   },
-  echo: {},    // next part of the work
-  blood: {},   // next part of the work
-  storm: {},   // next part of the work (STORM has its functions)
+  echo: {
+    shot: {   // every n-th bolt is doubled (tripled at the peak): the copies fly a little to the sides, with the same strength, and make nothing of their own
+      shot(g, s, b) {
+        if (b.copy || tick(g, 'shot') % lv(POWER.echoEvery, s)) return;
+        for (const side of s >= 3 ? [-1, 1] : [1]) {
+          if (g.bolts.length >= POWER.boltCap) return;
+          const a = Math.atan2(b.vy, b.vx) + side * POWER.echoFan, c = { ...b, vx: Math.cos(a) * RULES.bolt, vy: Math.sin(a) * RULES.bolt, copy: true, bomb: 0, zap: 0, rush: false, t: 0 };
+          g.bolts.push(c); g.events.push({ k: 'shot', x: b.x, y: b.y, copy: true });
+        }
+      },
+    },
+    volley: {   // a full volley comes again after a second at 50 / 80 % (and once more at the peak)
+      volley(g, s, vol) {
+        if (!vol.full || vol.copy) return;
+        for (let i = 1; i <= (s >= 3 ? 2 : 1); i++) later(g, POWER.echoGap * i, () => replay(g, vol, lv(POWER.echoVol, s)));
+      },
+    },
+    run: {   // set off after a stop: a double stays where she was and shoots at half strength; at the peak it repeats her volley
+      run(g, s, ev) {
+        if (ev !== 'start' || g.me.still < POWER.twinStill) return;
+        if (g.twins.length >= POWER.twinCap) g.twins.shift();
+        g.twins.push({ id: ++g.id, x: g.me.x, y: g.me.y, t: 0, life: lv(POWER.twinLife, s) * (linked(g, 'kennel') ? POWER.kennel : 1), cd: 0.3 });
+        g.events.push({ k: 'twin', x: g.me.x, y: g.me.y });
+      },
+      volley(g, s, vol) { if (s >= 3 && vol.full && !vol.copy) for (const w of [...g.twins]) replay(g, vol, POWER.twinDmg, w); },
+    },
+    act: {   // the ring strikes again after 0.6 s; the peak: the second one is wider
+      act(g, s) { later(g, POWER.echoActGap, () => echoRing(g, lv(POWER.echoAct, s), s >= 3 ? POWER.echoWide : 1)); },
+    },
+  },
+  blood: {
+    shot: {},   // passive: more damage for each lost heart, and at the peak a faster hand (see bloodDmg, tempo)
+    volley: {   // a full charge and a second one on top of it: the volley takes a heart (never the last) and hits many times harder; the peak: two killed give the heart back
+      volley(g, s, vol) {
+        if (vol.full && !vol.copy && g.me.over >= 1) {
+          vol.mul = lv(POWER.bloodMul, s);
+          vol.paid = g.me.hp > 1 && give(g);
+          g.events.push({ k: 'overkill', x: g.me.x, y: g.me.y });
+        }
+      },
+      volleyHit(g, s, f, vol) { if (s >= 3 && vol.paid && vol.mul && !vol.copy && f.hp <= 0 && ++vol.kills === POWER.bloodKills) heal(g, 1); },
+    },
+    run: {   // running into a nearly dead creature finishes it; the peak: and charges the volley full
+      run(g, s, ev) {
+        if (ev !== 'go') return;
+        const m = g.me, lim = lv(POWER.bloodKill, s);
+        for (const f of [...g.foes]) {
+          if (f.hp <= 0 || f.born > 0 || f.sleep || f.hp / f.max >= lim || hyp(f.x - m.x, f.y - m.y) - f.r >= POWER.bloodTouch) continue;
+          if (f.kind === 'boss') { if (g.t - (g.cnt.bossCut === undefined ? -9 : g.cnt.bossCut) < 1.5) continue; g.cnt.bossCut = g.t; }
+          slay(g, f, 'cut');
+          if (s >= 3) m.charge = 1;
+        }
+      },
+    },
+    act: {   // three (two) killed by one push give a heart back, once; the peak: a blow taken at two hearts or fewer makes the push ready at once
+      kill(g, s) { if (g.push && !g.push.paid && g.push.kills >= lv(POWER.bloodPush, s)) { g.push.paid = true; heal(g, 1); } },
+      hurt(g, s, how) { if (s >= 3 && how === 'hit' && g.me.hp <= POWER.bloodLow && g.act && !g.actReady) { g.actReady = true; g.actFill = 1; g.actN = 0; g.events.push({ k: 'actready' }); } },
+    },
+  },
+  storm: {
+    shot: {   // every n-th bolt strikes more creatures with lightning; at the peak the struck freeze
+      shot(g, s, b) { if (tick(g, 'shot') % lv(POWER.stormEvery, s) === 0) b.zap = 1; },
+      shotHit(g, s, b, f) {
+        if (!b.zap) return;
+        const peak = s >= 3, list = near(g, f.x, f.y, POWER.stormR, f).filter((o) => seen(g, o)).slice(0, lv(POWER.stormJump, s));
+        for (const o of list) { zap(g, o, POWER.zap, f); if (peak) freeze(g, o, POWER.stormFreeze); }
+        if (peak) freeze(g, f, POWER.stormFreeze);
+      },
+    },
+    volley: {   // bolts of the volley chill: 4 (2) hits are ice; the peak: one that dies in ice blows up in ice
+      volleyHit(g, s, f) { if (f.hp > 0) chill(g, f, lv(POWER.chillNeed, s), POWER.ice); },
+      kill(g, s, f) { if (s >= 3 && f.ice > 0) { g.events.push({ k: 'iceboom', x: f.x, y: f.y }); blast(g, f.x, f.y, POWER.iceBoomR, POWER.iceBoom, 'ice'); } },
+    },
+    run: {   // a fire behind her; the peak: a full volley blows it up
+      run(g, s, ev, way) {
+        if (ev !== 'go') return;
+        g.cnt.trail = (g.cnt.trail || 0) + way;
+        if (g.cnt.trail >= POWER.trailStep) { g.cnt.trail = 0; puff(g, g.me.x, g.me.y, POWER.trailR, POWER.puffLife, POWER.burn, 'run'); }
+      },
+      volley(g, s, vol) {
+        if (s < 3 || !vol.full || vol.copy) return;
+        const mine = g.puffs.filter((q) => q.src === 'run');
+        g.puffs = g.puffs.filter((q) => q.src !== 'run');
+        for (const q of mine) blast(g, q.x, q.y, POWER.trailBoomR, POWER.trailBoom, 'fire');
+      },
+    },
+    act: {   // lightning on the thrown; the peak: the ring freezes them
+      act(g, s, thrown, struck) {
+        for (const f of struck) { zap(g, f, POWER.actZap, g.me); if (s >= 3) freeze(g, f, POWER.actFreeze); }
+      },
+    },
+  },
 };
 
 function pack(g, dt) {   // the fireflies and the wolves: round the hero, off to a creature, a bite
-  const m = g.me;
+  const m = g.me, hound = linked(g, 'houndmark');
   g.pets = g.pets.filter((p) => (p.t += dt) < p.life);
   g.pets.forEach((p, i) => {
     p.cd -= dt;
     const wolf = p.kind === 'wolf', run = p.src === 'run';
     let prey = p.to && p.to.hp > 0 && p.to.born <= 0 ? p.to : null;
-    if (!prey) prey = near(g, run ? m.x : p.x, run ? m.y : p.y, run ? POWER.runFlyR : 99).find((f) => !f.sleep && seen(g, f)) || null;
+    if (!prey || hound) {   // with `houndmark` the marked one comes first
+      const c = near(g, run ? m.x : p.x, run ? m.y : p.y, run ? POWER.runFlyR : 99).filter((f) => !f.sleep && seen(g, f));
+      prey = (hound && c.find((f) => f.mark > 0)) || prey || c[0] || null;
+    }
     const w = g.t * 2 + i / g.pets.length * TAU, o = wolf ? 1.6 : POWER.flyOrbit, to = prey || { x: m.x + Math.cos(w) * o, y: m.y + Math.sin(w) * o };
     const dx = to.x - p.x, dy = to.y - p.y, d = hyp(dx, dy), v = Math.min(d, (wolf ? POWER.wolfSpeed : POWER.flySpeed) * dt);
     if (d > 0.01) { p.x += dx / d * v; p.y += dy / d * v; p.a = Math.atan2(dy, dx); }
     if (!prey || p.cd > 0 || d > prey.r + 0.3) return;
-    p.cd = wolf ? POWER.wolfBite : POWER.flyBite;
+    p.cd = (wolf ? POWER.wolfBite : POWER.flyBite) * (linked(g, 'kennel') ? POWER.kennelBite : 1);   // kennel: they also bite a little faster
     g.events.push({ k: 'bite', x: prey.x, y: prey.y });
-    hit(g, prey, wolf ? POWER.wolfDmg : run ? POWER.runFlyDmg : POWER.flyDmg, wolf ? 'wolf' : 'fly');
+    hit(g, prey, (wolf ? POWER.wolfDmg : run ? POWER.runFlyDmg : POWER.flyDmg) * (hound && prey.mark > 0 ? POWER.houndMul : 1), wolf ? 'wolf' : 'fly');
+    if (hound) mark(g, prey, POWER.houndMark);
     onBite(g, p, prey);
   });
 }
@@ -574,7 +717,8 @@ function bombs(g, dt) {
     }
     if (b.t < b.fuse) continue;
     b.done = true;
-    blast(g, b.x, b.y, b.r, b.dmg, 'boom');
+    boom(g, b.x, b.y, b.r, b.dmg, true);
+    if (!b.copy && linked(g, 'twice')) plant(g, b.x, b.y, 1, { copy: true, fuse: POWER.twiceGap, r: b.r, dmg: b.dmg });
     if (b.frag) {
       const to = near(g, b.x, b.y, 5);
       for (let i = 0; i < POWER.frags && to.length; i++) { const a = i / POWER.frags * TAU; g.bolts.push({ x: b.x, y: b.y, vx: Math.cos(a) * RULES.bolt, vy: Math.sin(a) * RULES.bolt, to: to[i % to.length], dmg: POWER.frag, big: true, how: 'boom', t: 0, go: 0 }); }
@@ -588,12 +732,17 @@ function gins(g, dt) {   // a gin: the first awake creature on it stands for a w
     const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && !o.sleep && hyp(o.x - k.x, o.y - k.y) < POWER.ginR + o.r);
     if (!f) continue;
     k.done = true; g.events.push({ k: 'ginsnap', x: k.x, y: k.y });
-    hit(g, f, POWER.ginDmg, 'gin');
-    if (f.hp > 0 && f.kind !== 'boss') {
-      if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
-      f.stun = Math.max(f.stun, k.hold);
-    }
-    if (k.boom) blast(g, k.x, k.y, POWER.ginBoomR, POWER.ginBoom, 'boom');
+    const snap = () => {
+      hit(g, f, POWER.ginDmg, 'gin');
+      if (f.hp > 0 && f.kind !== 'boss') {
+        if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+        f.stun = Math.max(f.stun, k.hold);
+      }
+    };
+    snap();
+    if (linked(g, 'twice')) later(g, POWER.twiceGap, () => { if (f.hp > 0) snap(); });
+    if (k.boom) boom(g, k.x, k.y, POWER.ginBoomR, POWER.ginBoom, false);
+    else if (linked(g, 'scorch')) puff(g, k.x, k.y, POWER.scorchR, POWER.scorchLife, POWER.burn);
   }
   g.gins = g.gins.filter((k) => !k.done);
 }
@@ -611,14 +760,23 @@ function powers(g, dt) {
       if (f.fire > 0) burn(g, f, POWER.burn);
     }
   }
-  bombs(g, dt); gins(g, dt); pack(g, dt);
+  bombs(g, dt); gins(g, dt); pack(g, dt); twins(g, dt);
+}
+function twins(g, dt) {   // the double of echo's run: stands where she set off and shoots at half strength
+  g.twins = g.twins.filter((w) => (w.t += dt) < w.life);
+  for (const w of g.twins) {
+    if ((w.cd -= dt) > 0) continue;
+    const t = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && hyp(f.x - w.x, f.y - w.y) <= RULES.reach && clear(g, w.x, w.y, f.x, f.y)).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
+    if (t) { w.cd = POWER.twinEvery; shoot(g, t, RULES.dmg * POWER.twinDmg, false, 0, { from: w, copy: true }); }
+  }
 }
 
 // ---------- the volley, the act and the thrown ----------
 function released(g, full) {   // the volley is let go; without a volley (stride, spool) a full charge is the volley itself, and what it touches is all within 3
-  const m = g.me, vol = g.vol = { id: ++g.volN, full, slain: new Set() };
+  const m = g.me, vol = g.vol = { id: ++g.volN, full, slain: new Set(), n: m.size || 0, sum: m.sum || 0, kills: 0 };
   if (full) g.events.push({ k: 'release', x: m.x, y: m.y });
   onVolley(g, vol);
+  m.over = 0;
   if (full && g.bow && !BOWS[g.bow].volley) for (const f of near(g, m.x, m.y, POWER.near).filter((o) => !o.sleep)) onVolleyHit(g, f, vol);
 }
 function unit(g) {   // a full charge has been spent (let go as a volley, or, without a volley, turned in at once)
@@ -629,13 +787,16 @@ function unit(g) {   // a full charge has been spent (let go as a volley, or, wi
 export function act(g) {   // the screen calls it; true when it went off
   if (!g.act || !g.actReady || g.over || g.pick) return false;
   g.actReady = false; g.actN = 0; g.actFill = 0;
-  const m = g.me, R = POWER.push, thrown = [];
+  const m = g.me, R = POWER.push, thrown = [], struck = [];
+  g.push = { t: g.t, kills: 0, paid: false };
   g.events.push({ k: 'act', id: g.act, x: m.x, y: m.y, r: R });
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
     if (f.hp <= 0 || f.born > 0 || f.sleep || d >= R + f.r) continue;
     hit(g, f, POWER.pushDmg, 'push');
-    if (f.hp <= 0 || f.kind === 'boss') continue;   // the boss is struck, not thrown, and keeps its wind
+    if (f.hp <= 0) continue;
+    struck.push(f);
+    if (f.kind === 'boss') continue;   // the boss is struck, not thrown, and keeps its wind
     const ux = d > 0.01 ? (f.x - m.x) / d : 0, uy = d > 0.01 ? (f.y - m.y) / d : -1;
     if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
     f.shove = { ux, uy, left: POWER.pushDist };
@@ -643,7 +804,7 @@ export function act(g) {   // the screen calls it; true when it went off
     thrown.push(f);
   }
   for (const z of g.zones) if (!z.rev && hyp(z.x - m.x, z.y - m.y) < R + z.r) { z.rev = true; g.events.push({ k: 'reverse', x: z.x, y: z.y, r: z.r }); }   // what the creatures threw turns on them
-  onAct(g, thrown);
+  onAct(g, thrown, struck);
   return true;
 }
 function shoves(g, dt) {   // the thrown creatures slide; a rock, a gate or the edge stops them with a blow
@@ -664,21 +825,51 @@ function shoves(g, dt) {   // the thrown creatures slide; a rock, a gate or the 
     onShoved(g, f, 'bump', rock);
   }
 }
-function trap(g, dt) {   // the snare: the ray is drawn for a moment; then the first creature to touch it (or already standing in it) springs it and the volley hits all on the ray
-  const s = g.snare;
-  if (!s) return;
-  if ((s.t += dt) >= POWER.snareLife) { g.snare = null; g.events.push({ k: 'snareend' }); return; }
-  if (!s.armed) { if (s.t < POWER.snareArm) return; s.armed = true; g.events.push({ k: 'snarearm' }); }
+function trap(g, dt) {   // the snare: the ray is drawn for a moment; then the first creature to touch it (or already standing in it) springs it and the volley hits all on the ray; the echo's ray is the same
+  if (g.snare && sprung(g, g.snare, dt)) { g.snare = null; }
+  g.echoRays = g.echoRays.filter((r) => !sprung(g, r, dt));
+}
+function sprung(g, s, dt) {   // true when the ray is gone
+  if ((s.t += dt) >= POWER.snareLife) { if (!s.copy) g.events.push({ k: 'snareend' }); return true; }
+  if (!s.armed) { if (s.t < POWER.snareArm) return false; s.armed = true; g.events.push({ k: 'snarearm', copy: !!s.copy }); }
   const on = g.foes.filter((f) => f.hp > 0 && f.born <= 0 && !f.sleep && segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide)
     .sort((a, b) => hyp(a.x - s.ax, a.y - s.ay) - hyp(b.x - s.ax, b.y - s.ay));
-  if (!on.length) return;
-  g.snare = null; g.events.push({ k: 'trip', x: on[0].x, y: on[0].y, ax: s.ax, ay: s.ay, bx: s.bx, by: s.by });
+  if (!on.length) return false;
+  g.events.push({ k: 'trip', x: on[0].x, y: on[0].y, ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, copy: !!s.copy });
   for (const f of on) { hit(g, f, s.dmg, 'volley'); onVolleyHit(g, f, s.vol); }
+  return true;
 }
-function fan(g) {   // the shot: the whole volley at once, in a fan, close in
-  const m = g.me, t = targets(g)[0], n = m.size;
+function fan(g, t, n, k = 1, o = {}) {   // the shot: the whole volley at once, in a fan, close in
   if (!t) return;
-  for (let i = 0; i < n; i++) shoot(g, t, RULES.volleyDmg * POWER.shot, true, n > 1 ? (i / (n - 1) - 0.5) * POWER.shotFan + (g.rnd() - 0.5) * 0.06 : 0);
+  for (let i = 0; i < n; i++) shoot(g, t, RULES.volleyDmg * POWER.shot * k, true, n > 1 ? (i / (n - 1) - 0.5) * POWER.shotFan + (g.rnd() - 0.5) * 0.06 : 0, o);
+}
+function ray(g, o, t, vol, k, copy) {   // the snare's ray from a point to a creature; it arms for a moment, and a creature already standing in it trips it too
+  const a = Math.atan2(t.y - o.y, t.x - o.x), d = hyp(t.x - o.x, t.y - o.y) + POWER.snareLen;
+  const r = { ax: o.x - Math.cos(a) * POWER.snareBack, ay: o.y - Math.sin(a) * POWER.snareBack, bx: o.x + Math.cos(a) * d, by: o.y + Math.sin(a) * d, t: 0, armed: false, dmg: RULES.volleyDmg * vol.sum * POWER.snare * k * (vol.mul || 1), vol, copy };
+  if (copy) { if (g.echoRays.length >= POWER.rayCap) g.echoRays.shift(); g.echoRays.push(r); }
+  g.events.push({ k: 'snare', ax: r.ax, ay: r.ay, bx: r.bx, by: r.by, copy });
+  return r;
+}
+function replay(g, vol, k, from) {   // the echo of a volley: the same shape from a point at a share of the strength; what it makes is a copy
+  const m = g.me, o = from || m, cv = { id: ++g.volN, full: true, copy: true, slain: new Set(), mul: vol.mul, n: vol.n, sum: vol.sum, kills: 0 };
+  const live = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && hyp(f.x - o.x, f.y - o.y) <= RULES.reach && clear(g, o.x, o.y, f.x, f.y))
+    .sort((a, b) => hyp(a.x - o.x, a.y - o.y) - hyp(b.x - o.x, b.y - o.y));
+  const opt = { vol: cv, copy: true, from: o === m ? undefined : o };
+  g.events.push({ k: 'echo', x: o.x, y: o.y });
+  if (g.bow && !BOWS[g.bow].volley) {   // no volley: everything within 3 takes it again
+    for (const f of live.filter((f) => hyp(f.x - o.x, f.y - o.y) < POWER.near + f.r)) { hit(g, f, RULES.volleyDmg * RULES.volley * POWER.echoNear * k, 'echo'); onVolleyHit(g, f, cv); }
+    return;
+  }
+  if (!live.length) return;
+  if (g.bow === 'snare') ray(g, o, live[0], cv, k, true);
+  else if (g.bow === 'shot') fan(g, live[0], cv.n, k, opt);
+  else if (g.bow === 'needle') shoot(g, live[0], RULES.volleyDmg * cv.sum * POWER.needle * k, true, 0, opt);
+  else for (let i = 0; i < cv.n; i++) shoot(g, live[i % Math.min(3, live.length)], RULES.volleyDmg * (g.bow === 'shuttle' ? POWER.shuttle : 1) * k, true, undefined, opt);
+}
+function echoRing(g, k, wide) {   // the echo of the push: a ring that only strikes
+  const m = g.me, R = POWER.push * wide;
+  g.events.push({ k: 'act', id: g.act, x: m.x, y: m.y, r: R, copy: true });
+  for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && !f.sleep && hyp(f.x - m.x, f.y - m.y) < R + f.r) hit(g, f, POWER.pushDmg * k, 'push');
 }
 function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the shuttle's out and back
   const m = g.me, x = b.x, y = b.y;
@@ -716,6 +907,7 @@ function diver(g, dx, dy, dt) {
     const live = g.foes.filter((f) => f.born <= 0 && !f.sleep);   // creatures that sleep, or none at all, charge nothing
     m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
     m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0));
+    if (m.charge >= 1 && m.close && has(g, 'volley', 'blood')) m.over = Math.min(1, m.over + way / RULES.chargeRun);   // blood: a second charge on top of the full one
     onRun(g, 'go', way);
     if (was < 1 && m.charge >= 1) {
       g.events.push({ k: 'full', x: m.x, y: m.y });
@@ -724,7 +916,7 @@ function diver(g, dx, dy, dt) {
     m.spool = 0;
     if (g.bow === 'stride') {
       m.shot = Math.max(0, m.shot - dt);
-      if (m.shot <= 0) { const t = targets(g); if (t.length) { shoot(g, t[0], RULES.dmg * POWER.stride, false); m.shot = POWER.strideEvery; } }
+      if (m.shot <= 0) { const t = targets(g); if (t.length) { shoot(g, t[0], RULES.dmg * POWER.stride, false); m.shot = POWER.strideEvery / tempo(g); } }
     }
   } else {
     if (m.moving) { m.moving = false; m.shot = RULES.aim; onRun(g, 'stop', 0); }
@@ -738,25 +930,19 @@ function diver(g, dx, dy, dt) {
         m.charge = 0; m.gap = 0;
         released(g, full);
         if (full) unit(g);
-        if (g.bow === 'shot') { m.queue = 0; g.events.push({ k: 'volley', x: m.x, y: m.y }); fan(g); }
-        else if (g.bow === 'snare') {
-          m.queue = 0;
-          const t = seen[0], a = Math.atan2(t.y - m.y, t.x - m.x), d = hyp(t.x - m.x, t.y - m.y) + POWER.snareLen;
-          const ax = m.x - Math.cos(a) * POWER.snareBack, ay = m.y - Math.sin(a) * POWER.snareBack, bx = m.x + Math.cos(a) * d, by = m.y + Math.sin(a) * d;
-          g.snare = { ax, ay, bx, by, t: 0, armed: false, dmg: RULES.volleyDmg * m.sum * POWER.snare, vol: g.vol };   // it arms for a moment; a creature already standing in the ray trips it too
-          g.events.push({ k: 'snare', ax: g.snare.ax, ay: g.snare.ay, bx: g.snare.bx, by: g.snare.by });
-        }
+        if (g.bow === 'shot') { m.queue = 0; g.events.push({ k: 'volley', x: m.x, y: m.y }); fan(g, seen[0], m.size); }
+        else if (g.bow === 'snare') { m.queue = 0; g.snare = ray(g, m, seen[0], g.vol, 1, false); }
       }
       if (m.queue > 0) {
         m.gap -= dt;
         if (m.gap <= 0) {
           const dmg = RULES.volleyDmg * (g.bow === 'needle' ? m.sum * POWER.needle : g.bow === 'shuttle' ? POWER.shuttle : 1);
-          shoot(g, seen[g.bow === 'needle' ? 0 : m.queue % Math.min(3, seen.length)], dmg, true, g.bow === 'needle' ? 0 : undefined); m.queue--; m.gap = 0.045; m.shot = RULES.every * 0.7;
+          shoot(g, seen[g.bow === 'needle' ? 0 : m.queue % Math.min(3, seen.length)], dmg, true, g.bow === 'needle' ? 0 : undefined); m.queue--; m.gap = 0.045; m.shot = RULES.every * 0.7 / tempo(g);
         }
       } else if (g.bow === 'stride') m.shot = Math.max(0.05, m.shot - dt);
       else if ((m.shot -= dt) <= 0) {
         shoot(g, seen[0], RULES.dmg * (g.bow === 'spool' ? POWER.spoolDmg : 1), false);
-        if (g.bow === 'spool') { m.shot = Math.max(POWER.spoolMin, RULES.every / (1 + m.spool * POWER.spoolStep)); m.spool = Math.min(POWER.spoolMax, m.spool + 1); } else m.shot = RULES.every;
+        if (g.bow === 'spool') { m.shot = Math.max(POWER.spoolMin, RULES.every / (1 + m.spool * POWER.spoolStep)) / tempo(g); m.spool = Math.min(POWER.spoolMax, m.spool + 1); } else m.shot = RULES.every / tempo(g);
       }
     } else m.shot = Math.max(0.05, m.shot - dt);
   }
@@ -1126,6 +1312,7 @@ export function picker(how) {
     const worth = (c) => (c.id === 'breath' ? (g.me.hp <= 2 ? 6 : -1)
       : (how === 'focus' ? (mine.has(c.way) ? 8 : 0) + (c.now ? 6 : 0) : want.includes(c.way) ? 12 : 0) + c.step * 2 - (c.swap && (how === 'focus' || want.includes(c.swap)) ? 5 : 0));
     if (how !== 'focus' && g.rerolls && !g.pick.some((c) => worth(c) >= 12)) reroll(g);
+    if (how === 'focus' && g.rerolls && mine.size && !g.pick.some((c) => mine.has(c.way) || c.now)) reroll(g);   // nothing of her ways: one more look
     return g.pick.reduce((b, c, i) => (worth(c) > worth(g.pick[b]) ? i : b), 0);
   };
 }

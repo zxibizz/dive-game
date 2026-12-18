@@ -135,7 +135,7 @@ for (const bow of BOW_LIST) test(`volley cards do something with the ${bow || 'p
 test('cards: three of three ways in three places at first; a sign gives three of its way; at most one swap; a swap keeps the step, 2 at most; no act card without an act', () => {
   for (let s = 1; s <= 150; s++) {
     const g = create(s, 0, null, { act: s % 2 ? 'push' : '' });
-    assert.deepEqual([...new Set(g.pick.map((c) => c.way))].sort(), [...READY].sort()); assert.equal(new Set(g.pick.map((c) => c.slot)).size, 3);
+    assert.equal(new Set(g.pick.map((c) => c.way)).size, 3); assert.ok(g.pick.every((c) => READY.includes(c.way))); assert.equal(new Set(g.pick.map((c) => c.slot)).size, 3);
     for (let r = 0; r < 12; r++) {
       assert.equal(g.pick.length, 3);
       assert.equal(new Set(g.pick.filter((c) => c.way).map((c) => c.slot)).size, g.pick.filter((c) => c.way).length, 'places differ');
@@ -147,7 +147,7 @@ test('cards: three of three ways in three places at first; a sign gives three of
       }
       const swaps = g.pick.filter((c) => c.swap).length, free = new Set(READY.flatMap((w) => SLOTS.filter((sl) => (g.act || sl !== 'act') && (!g.own[sl] || (g.own[sl].way === w && g.own[sl].step < 3))))).size;
       assert.ok(swaps <= 1 || free < 2, `swaps ${swaps}, free ${free}`);
-      const sign = READY[(s + r) % 3], w = offer(g, sign);
+      const sign = READY[(s + r) % READY.length], w = offer(g, sign);
       assert.ok(w.filter((c) => c.way === sign).length >= Math.min(3, w.filter((c) => c.way).length) - (w.some((c) => c.id === 'breath') ? 0 : 0) || w.some((c) => c.way !== sign), 'a sign gives its way');
       choose(g, (s + r) % 3); g.pick = offer(g);
     }

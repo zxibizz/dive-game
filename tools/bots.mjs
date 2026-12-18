@@ -1,5 +1,5 @@
-// How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways] [row]   (ways: a row for every ready way with the plain bow and two parts, with the push)
-import { BOWS, POWER, READY, play } from '../public/sim.js';
+// How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways] [row]   (ways: a row for every way with the plain bow and two parts, with the push; links: the same for every pair of a link and a line of the best single way beside it)
+import { BOWS, LINKS, POWER, READY, play } from '../public/sim.js';
 const n = Number(process.argv[2]) || 20, what = process.argv[3] || 'players', only = process.argv[4];   // only: one row of `bows`, like shuttle+push
 if (process.env.POW) Object.assign(POWER, JSON.parse(process.env.POW));   // for tuning: POW='{"stride":1.5}'
 const mid = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0);
@@ -17,4 +17,15 @@ else if (what === 'ways') {
   const parts = {};
   for (const way of (process.env.WAYS ? process.env.WAYS.split(',') : READY)) for (const bow of ['', 'needle', 'stride']) { const name = `${way} ${bow || 'plain'}`; if (!only || only === name) parts[name] = row(name, 'play', way, { bow, act: 'push' }); }
   for (const way of new Set(Object.keys(parts).map((k) => k.split(' ')[0]))) { const v = Object.entries(parts).filter(([k]) => k.startsWith(way + ' ')).map(([, x]) => x); console.log(`${way}: parts ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)}`); }
+}
+else if (what === 'links') {
+  const one = {}, bows = ['', 'needle', 'stride'];
+  for (const [id, pair] of Object.entries(LINKS)) {
+    if (only && only !== id) continue;
+    for (const bow of bows) {
+      for (const w of pair) { const k = `${w} ${bow || 'plain'}`; if (!(k in one)) one[k] = row(k, 'play', w, { bow, act: 'push' }); }
+      const p = row(`${id} ${bow || 'plain'}`, 'play', pair.join(','), { bow, act: 'push' }), best = Math.max(...pair.map((w) => one[`${w} ${bow || 'plain'}`]));
+      console.log(`  ${id} ${bow || 'plain'}: pair ${p.toFixed(1)}, best single ${best.toFixed(1)}, ${p - best >= -0.5 ? 'ok' : 'WEAK'}`);
+    }
+  }
 }

@@ -45,31 +45,33 @@ test('every layout, mirrored and moved, leaves a way of 2.2 from the entrance to
   }
   assert.ok(LAYOUTS.length >= 6 && LAYOUTS.length <= 8);
 });
-test('built parts: lengths, no layout twice in a row, every creature on ground the entrance gets to, the first group 7 or more from the entrance', () => {
-  const through = (g) => {   // clear the part by hand, take the prize and the card, go through the first passage
-    const was = g.part.i;
-    g.foes = []; step(g, 0, 0, 1 / 60);
-    g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60);
-    while (g.pick) choose(g, 0);
-    g.me.x = g.fork[0].x; g.me.y = g.part.top + 0.5;
-    for (let i = 0; i < 90 && g.part.i === was; i++) step(g, 0, -1, 1 / 60);
-    assert.equal(g.part.i, was + 1);
-  };
+test('built parts: lengths, no layout twice in a row, every creature right after the building on ground the entrance gets to, the first group 7 or more from the entrance', () => {
   const bad = [];
-  for (let s = 1; s <= 30; s++) {
+  for (let s = 1; s <= 40; s++) {
+    let last = -1;
+    for (let at = 0; at < ROOMS.length; at++) {   // a new game in that part, before the first step: how the part is built, not how the creatures have moved
+      const g = create(s, at), p = g.part;
+      assert.ok(p.kind === 'boss' ? p.len === 13.5 : p.len >= 24 && p.len <= 32, `len ${p.len}`);
+      if (p.kind !== 'room') continue;
+      const m = mesh(p, 0.9);
+      for (const f of g.foes) if (!m.reach[m.at(f.x, f.y)]) bad.push(`seed ${s} part ${at} creature at ${f.x},${f.y}`);
+      const near = Math.min(...g.foes.filter((f) => f.grp === 0).map((f) => p.bottom - f.y));
+      if (near < 7) bad.push(`seed ${s} part ${at} first group at ${near}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  for (let s = 1; s <= 30; s++) {   // and in a run: no layout twice in a row through the parts
     const g = create(s); choose(g, 0); g.me.hp = 99;
     let last = -1;
     for (let i = 0; i < 4; i++) {
-      const p = g.part; assert.ok(p.kind === 'boss' ? p.len === 13.5 : p.len >= 24 && p.len <= 32, `len ${p.len}`);
-      if (p.kind === 'room') {
-        assert.notEqual(p.layout, last); last = p.layout;
-        const m = mesh(p, 0.5); for (const f of g.foes) { if (!m.reach[m.at(f.x, f.y)]) bad.push(`seed ${s} part ${p.i} creature at ${f.x},${f.y}`); }   // a rare one off the grid is let through (see the report)
-        assert.ok(Math.min(...g.foes.filter((f) => f.grp === 0).map((f) => p.bottom - f.y)) >= 6.5, 'first group');   // spawned 7 away; the first push apart of two creatures may move one a little
-      }
-      through(g);
+      const p = g.part; if (p.kind === 'room') { assert.notEqual(p.layout, last); last = p.layout; }
+      const was = p.i; g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60);
+      while (g.pick) choose(g, 0);
+      g.me.x = g.fork[0].x; g.me.y = g.part.top + 0.5;
+      for (let k = 0; k < 90 && g.part.i === was; k++) step(g, 0, -1, 1 / 60);
+      assert.equal(g.part.i, was + 1);
     }
   }
-  assert.ok(bad.length <= 2, bad.join('; '));
 });
 test('a group sleeps while the hero is far and nobody of it is hurt, does not attack and takes no place among the threats; a wound or her coming wakes all of it', () => {
   const g = create(2); choose(g, 0);
