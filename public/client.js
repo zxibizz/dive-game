@@ -1,6 +1,6 @@
-// The screens: home with the book of evolutions, the fight, the cards between the rooms, the end. The rules are in sim.js,
+// The screens: home with the parts of the crossbow to choose from, the fight, the cards between the rooms, the end. The rules are in sim.js,
 // the picture in view.js, the cards in cards.js. For checks: ?go starts at once, ?bot=play|circle|stand plays by itself,
-// ?cards=focus or a list like ?cards=spark,storm picks the cards, ?seed=7, ?at=4 starts in part 4 (from 0), ?fast=3 runs faster.
+// ?bow=needle sets the part of the crossbow and ?act= (empty: none) the move on the button; ?cards=focus or a list like ?cards=spark,storm picks the cards, ?seed=7, ?at=4 starts in part 4 (from 0), ?fast=3 runs faster.
 import './lang.js';   // first: it puts the words into the page
 import { VERSION } from './version.js';
 import { t } from './kit/i18n.js';
@@ -11,14 +11,15 @@ import { initUpdate, home as updateHome } from './kit/update.js';
 import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
-import { W, ROOMS, RULES, create, step, choose, reroll, bot, picker } from './sim.js';
-import { TINT, cardHtml, ownHtml, bookHtml } from './cards.js';
+import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
+import { TINT, cardHtml, ownHtml } from './cards.js';
+import { BOW_IDS, bowTile, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
 addIcons();
 const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, seen: {} });
+const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, seen: {}, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
 const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
 const ask = new URLSearchParams(location.search);
@@ -57,6 +58,10 @@ const SOUND = {
   gate: () => { knock(0.8, { f: 150 }); note(330, { vol: 0.1, dur: 0.5, to: 660 }); },
   fork: (e) => note(semi(440, 5), { type: 'triangle', vol: 0.1, dur: 0.25, pan: panOf(e.x) }),
   seal: () => { knock(1.1, { f: 130 }); haptic(15); },
+  act: () => { knock(1.3, { f: 85 }); knock(0.6, { f: 170 }); haptic(28); },
+  bump: (e) => { knock(0.7, { f: 330, pan: panOf(e.x) }); haptic(12); },
+  actready: () => { note(1319, { vol: 0.045, dur: 0.35 }); note(1760, { vol: 0.03, dur: 0.4, delay: 0.07 }); },
+  trip: (e) => { note(660, { type: 'triangle', vol: 0.12, dur: 0.12, to: 180, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 3000, f1: 6000, vol: 0.1, dur: 0.06, pan: panOf(e.x) }); haptic(14); },
   wake: (e) => soft('wake', () => note(220, { type: 'square', vol: 0.05, dur: 0.18, to: 330, lp: 900, pan: panOf(e.x) })),
 };
 
@@ -73,23 +78,27 @@ initShell({ resize });
 
 // ---------- the finger: the stick appears where it lands and follows it when pulled farther than its radius ----------
 const DEAD = 7, REACH = 34;
-const finger = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, keys = new Set();
+const finger = { id: null, x: 0, y: 0, dx: 0, dy: 0, sx: 0, sy: 0, t0: 0, moved: false }, keys = new Set();
+const TAP = 180;   // ms: a touch that short and that still, anywhere in the field, is the push
 document.addEventListener('pointerdown', (e) => {
-  if (mode !== 'play' || e.target !== c.cv || finger.id !== null) return;
-  Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+  if (mode !== 'play' || e.target !== c.cv) return;
+  if (finger.id !== null) { if (e.pointerId !== finger.id) press(); return; }   // a second finger while the first leads
+  Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, sx: e.clientX, sy: e.clientY, t0: e.timeStamp, moved: false });
   hint = false;
 });
 document.addEventListener('pointermove', (e) => {
   if (e.pointerId !== finger.id) return;
+  if (Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy) > DEAD) finger.moved = true;
   const dx = e.clientX - finger.x, dy = e.clientY - finger.y, l = Math.hypot(dx, dy);
   if (l < DEAD) { finger.dx = finger.dy = 0; return; }
   finger.dx = dx / l; finger.dy = dy / l;
   if (l > REACH) { finger.x = e.clientX - finger.dx * REACH; finger.y = e.clientY - finger.dy * REACH; }
 });
 const lift = (e) => { if (!e || e.pointerId === finger.id) Object.assign(finger, { id: null, dx: 0, dy: 0 }); };
-document.addEventListener('pointerup', lift); document.addEventListener('pointercancel', lift);
+document.addEventListener('pointerup', (e) => { if (e.pointerId === finger.id && !finger.moved && e.timeStamp - finger.t0 < TAP) press(); lift(e); });
+document.addEventListener('pointercancel', lift);
 const KEY = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
-addEventListener('keydown', (e) => { if (KEY[e.code]) { keys.add(e.code); hint = false; } if (e.code === 'Escape') pause(); });
+addEventListener('keydown', (e) => { if (KEY[e.code]) { keys.add(e.code); hint = false; } if (e.code === 'Escape') pause(); if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); lift(); });
 function push() {
@@ -102,13 +111,15 @@ function push() {
 // ---------- the game ----------
 let checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
-if (ask.has('bot')) window.dive = () => g;
+if (ask.has('bot') || ask.has('peek')) window.dive = () => g;   // for checks: the state of the game from the console
 const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
+const kit = () => ({ bow: ask.has('bow') ? ask.get('bow') : chosen(), act: ask.has('act') ? ask.get('act') : 'push' });   // ?bow= and ?act= are for checks
 function start() {
-  g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0, Math.max(0, Math.min(ROOMS.length - 1, Number(ask.get('at')) | 0)));
+  const k = kit();
+  g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0, Math.max(0, Math.min(ROOMS.length - 1, Number(ask.get('at')) | 0)), null, k);
   cam.set = false;
-  checking = ['bot', 'at', 'seed', 'cards'].some((k) => ask.has(k));   // a run set up by the address is not a record
-  auto = ask.has('bot') ? bot(ask.get('bot')) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
+  checking = ['bot', 'at', 'seed', 'cards', 'bow', 'act'].some((k) => ask.has(k));   // a run set up by the address is not a record
+  auto = ask.has('bot') ? bot(ask.get('bot'), 'focus', g.bow) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
   fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
   quality.reset(); cards();
 }
@@ -138,6 +149,26 @@ function hud() {
   $('where').innerHTML = ROOMS.map((_, i) => `<i class="${i < g.part.i ? 'done' : i === g.part.i ? 'now' : ''}${i === 4 || i === ROOMS.length - 1 ? ' boss' : ''}"></i>`).join('');
   $('build').innerHTML = ownHtml(g);
 }
+// ---------- the push: the button, a second finger, a short touch, the space bar ----------
+const btn = $('act');
+btn.innerHTML = bowIcon('push');
+let readyWas = false;
+const blink = (cls) => { btn.classList.remove(cls); void btn.offsetWidth; btn.classList.add(cls); };
+function press() {   // not ready: a quiet refusal, the button shivers
+  if (mode !== 'play' || !g || !g.act || g.over || g.pick) return;
+  if (act(g)) { if (!progress.tapped && !checking) { progress.tapped = true; save(SAVE_KEY, progress); } } else blink('no');
+}
+btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
+btn.addEventListener('animationend', () => btn.classList.remove('pop', 'no'));
+function actButton() {
+  const on = mode === 'play' && !!g && !!g.act;
+  btn.hidden = !on;
+  if (!on) { readyWas = false; return; }
+  btn.style.setProperty('--f', g.actFill.toFixed(3));
+  btn.classList.toggle('ready', g.actReady);
+  if (g.actReady && !readyWas) blink('pop');
+  readyWas = g.actReady;
+}
 function update(dt) {
   if (mode === 'pick') { if (waitT > 0 && (waitT -= dt) <= 0) $('pick').classList.remove('wait'); if (pickBy && waitT <= 0 && (endT += dt) > 0.5) { endT = 0; take(pickBy(g)); } return; }
   if (mode !== 'play') return;
@@ -145,13 +176,14 @@ function update(dt) {
   left += dt * FAST;
   while (left >= STEP && !g.over && !g.pick) {
     left -= STEP;
+    if (auto) reflex(g);
     const [x, y] = auto ? auto(g, STEP) : push();
     step(g, x, y, STEP);
     for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); }
     g.events.length = 0;
   }
   if ((runT += dt) > 0.4 && !g.me.queue) { run = 0; runT = 0; }
-  hud();
+  hud(); actButton();
   if (g.pick) { left = 0; cards(); }
 }
 const perf = perfStrip();
@@ -162,6 +194,10 @@ function draw(dt) {
   if (g && mode !== 'home') {
     const s = finger.id !== null && mode === 'play' ? { x: finger.x * dpr, y: finger.y * dpr, dx: finger.dx, dy: finger.dy, r: 30 * dpr } : null;
     drawFight(ctx, g, box, mode === 'play' ? dt : 0, s);
+    if (mode === 'play' && g.act && g.actReady && !progress.tapped && !hint && g.foes.some((f) => !f.sleep && f.born <= 0 && f.hp > 0 && Math.hypot(f.x - g.me.x, f.y - g.me.y) < POWER.push + f.r)) {
+      ctx.save(); ctx.textAlign = 'center'; ctx.font = `800 ${19 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.fillStyle = '#9fe8ff';
+      const y = (g.me.y - cam.top) * box.k - 2.6 * box.k; ctx.strokeText(t('act.hint'), w / 2, y); ctx.fillText(t('act.hint'), w / 2, y); ctx.restore();
+    }
     if (hint && mode === 'play' && g.part.i < 1) {
       ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `700 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText(t('hint'), w / 2, (g.me.y - cam.top) * box.k + 3.4 * box.k, box.k * W - 20 * dpr);
@@ -182,10 +218,20 @@ loop((dt, now) => {
 // ---------- screens ----------
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const names = { shot: 'd.shot', volley: 'd.volley', spark: 'a.spark', ice: 'a.cold', burn: 'a.trail', steam: 'l.thermal', bite: 'a.fish', boom: 'a.mines' };
+const chosen = () => (BOW_IDS.includes(progress.bow) ? progress.bow : '');
+function bows() {
+  const b = chosen();
+  $('bows').innerHTML = BOW_IDS.map((id) => bowTile(id, id === b)).join('');
+  $('bowD').innerHTML = `<b>${bowName(b)}</b>${bowText(b)}`;
+}
+$('bows').addEventListener('click', (e) => {
+  const el = e.target.closest('.bw'); if (!el) return;
+  progress.bow = el.dataset.b; save(SAVE_KEY, progress); bows(); haptic(8); note(semi(523, BOW_IDS.indexOf(progress.bow) * 2), { type: 'triangle', vol: 0.08, dur: 0.15 });
+});
 function showHome() {
   mode = 'home'; g = null; show('home');
   $('best').textContent = progress.wins ? `${t('wins')}: ${progress.wins}` : progress.best ? `${t('best')}: ${progress.best} / ${ROOMS.length}` : '';
-  $('book').innerHTML = bookHtml(progress.seen);
+  bows();
   updateHome();
 }
 function finish() {

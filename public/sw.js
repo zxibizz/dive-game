@@ -56,6 +56,7 @@ const ASSETS = [
   'art/urn.webp',
   'art/wall.webp',
   'art/wolf.webp',
+  'bows.js',
   'cards.js',
   'client.js',
   'icons/apple-touch-icon.png',

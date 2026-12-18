@@ -4,8 +4,8 @@ import { W, RULES, POWER, SECTOR, dashEnd, form, gateRow, targets } from './sim.
 import { TINT, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
-const TAU = Math.PI * 2, C = { me: '#f2ead8', gold: '#ffc857', bad: '#ff5a4a', dust: '#e9d9a0', stone: '#c9c2ae' };
-const HOW = { shot: '#fff', volley: C.gold, spark: TINT.spark, ice: TINT.cold, burn: TINT.trail, steam: TINT.trail, bite: TINT.fish, boom: TINT.mines };
+const TAU = Math.PI * 2, C = { me: '#f2ead8', gold: '#ffc857', bad: '#ff5a4a', dust: '#e9d9a0', stone: '#c9c2ae', own: '#9fe8ff' };   // own: what the hero's push does, never the red of the creatures
+const HOW = { shot: '#fff', volley: C.gold, spark: TINT.spark, ice: TINT.cold, burn: TINT.trail, steam: TINT.trail, bite: TINT.fish, boom: TINT.mines, push: C.own };
 const CRUMB = ['#8d877a', '#6f6a60', '#b5ad9b', '#5a564e'];   // stone chips of the golem
 const hash = (x, y) => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
 const disc = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
@@ -65,13 +65,13 @@ const beamImg = () => soft('beam', 32, 128, (q, w, h) => {
   const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,236,160,0)'); gr.addColorStop(0.55, 'rgba(255,236,160,.45)'); gr.addColorStop(1, 'rgba(255,236,160,0)');
   q.fillStyle = gr; q.fillRect(0, 0, w, h);
 });
-let G = null, S = null, NOW = 0, DT = 0;   // the canvas and the state of the frame in hand
+let G = null, S = null, NOW = performance.now() / 1000, DT = 0;   // the canvas and the state of the frame in hand
 function shadow(x, y, rx, ry) { G.drawImage(shadowImg(), x - rx, y - ry, rx * 2, ry * 2); }
 
 // ---------- what happens on the screen: effects ----------
 export const fx = [];
-const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0 };   // what lies on the floor, under the figures
-let cur = null, hurtAt = -9;
+const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1 };   // what lies on the floor, under the figures
+let cur = null, hurtAt = -9, flashAt = -9, lastSnare = null;
 const add = (o) => { if (fx.length < 260) fx.push({ t: 0, ...o }); };
 const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem' };
 const HEIGHT_OF = { crab: 1.5, ray: 1.35, clam: 1.5, boss: 3.1 };
@@ -106,6 +106,29 @@ export function effect(e) {
   }
   if (e.k === 'wake') add({ k: 'bang', ids: e.ids, life: 0.9 });
   if (e.k === 'heal') { add({ k: 'ring', x: cur ? cur.me.x : 0, y: cur ? cur.me.y : 0, r: 1.1, c: '#ff7a5c', life: 0.4 }); add({ k: 'num', x: cur ? cur.me.x : 0, y: cur ? cur.me.y - 1.6 : 0, s: '+' + e.n, big: true, c: '#ff7a5c', life: 0.8 }); }
+  if (e.k === 'act') {   // the push: a ring spreading to its reach, dust thrown off it
+    add({ k: 'push', x: e.x, y: e.y, r: e.r, life: 0.42 });
+    for (let i = 0; i < 18; i++) { const a = i * TAU / 18 + Math.random() * 0.2; add({ k: 'dot', x: e.x + Math.cos(a) * 0.6, y: e.y + 0.3 + Math.sin(a) * 0.6, vx: Math.cos(a) * 7, vy: Math.sin(a) * 7, c: i % 3 ? C.dust : '#fff', r: 0.07 + Math.random() * 0.08, life: 0.38 }); }
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6; add({ k: 'dust', x: e.x + Math.cos(a) * 1.6, y: e.y + 0.3 + Math.sin(a) * 1.2, vx: Math.cos(a) * 1.5, r: 0.4, life: 0.5 }); }
+  }
+  if (e.k === 'shove') { dots(e.x, e.y, 4, C.dust); add({ k: 'star', x: e.x, y: e.y - 0.5, r: 0.5, life: 0.18 }); }
+  if (e.k === 'bump') {   // thrown against a stone: stars and chips
+    add({ k: 'star', x: e.x, y: e.y - 0.4, r: 1.1, life: 0.3 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.4, c: C.stone, life: 0.3 });
+    dots(e.x, e.y - 0.3, 12, CRUMB[0], CRUMB); for (let i = 0; i < 5; i++) add({ k: 'star', x: e.x + (Math.random() - 0.5) * 1.6, y: e.y - 0.3 - Math.random() * 0.9, r: 0.2 + Math.random() * 0.2, life: 0.3 + Math.random() * 0.2 });
+  }
+  if (e.k === 'reverse') { add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.4, c: C.own, life: 0.4 }); add({ k: 'blast', x: e.x, y: e.y, r: e.r, c: C.own, life: 0.3 }); dots(e.x, e.y, 8, C.own); }
+  if (e.k === 'back') { add({ k: 'ring', x: e.x, y: e.y, r: 0.9, c: '#6fe0c0', life: 0.25 }); dots(e.x, e.y, 5, '#6fe0c0'); }
+  if (e.k === 'snare') lastSnare = { ax: e.ax, ay: e.ay, bx: e.bx, by: e.by };
+  if (e.k === 'trip') {   // a flash along the whole thread, the creature that crossed it is struck
+    const n = e.ax !== undefined ? e : lastSnare;
+    if (n) add({ k: 'wire', ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, life: 0.4 });
+    add({ k: 'ring', x: e.x, y: e.y, r: 1.5, c: '#c8a2ff', life: 0.3 }); dots(e.x, e.y, 8, '#e6d6ff');
+  }
+  if (e.k === 'volley' && cur && cur.bow === 'shot' && NOW - flashAt > 0.1) {   // a short fan and a flash at the crossbow
+    flashAt = NOW; const m = cur.me, a = Math.atan2(m.dy, m.dx);
+    add({ k: 'fan', x: m.x + m.dx * 0.5, y: m.y + m.dy * 0.5 - 0.15, a, life: 0.2 });
+    add({ k: 'blast', x: m.x + m.dx * 0.8, y: m.y + m.dy * 0.8 - 0.15, r: 0.7, c: '#ffd9a0', life: 0.16 }); dots(m.x + m.dx * 0.9, m.y + m.dy * 0.9, 6, '#ffb070');
+  }
   if (e.k === 'seal') for (let i = 0; i < 12; i++) dots(0.4 + i * 0.84, e.y, 1, CRUMB[0], CRUMB);
 }
 function dots(x, y, n, c, pal) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 1.5 + Math.random() * 4; add({ k: 'dot', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: pal ? pal[i % pal.length] : c, r: 0.05 + Math.random() * 0.09, life: 0.35 + Math.random() * 0.2 }); } }
@@ -263,10 +286,41 @@ function drawFish(g, o) {   // a firefly, or a wolf for the shark: the face wher
   g.globalAlpha = 1;
 }
 
+function drawSnare(g, n) {   // a thread from a to b: dim and stretching for half a second, then bright; it blinks before it ends
+  const k = Math.min(1, n.t / 0.5), on = n.t >= 0.5, left = POWER.snareLife - n.t;
+  if (on && left < 1 && Math.floor(left * 9) % 2) return;
+  const ex = n.ax + (n.bx - n.ax) * k, ey = n.ay + (n.by - n.ay) * k;
+  g.save(); g.lineCap = 'round';
+  g.globalAlpha = on ? 0.5 : 0.25; g.strokeStyle = '#2a1050'; g.lineWidth = on ? 0.3 : 0.2; g.beginPath(); g.moveTo(n.ax, n.ay); g.lineTo(ex, ey); g.stroke();   // a dark edge, so the thread reads on grass
+  if (on) { g.globalAlpha = 0.5 + 0.12 * Math.sin(NOW * 14); g.strokeStyle = '#b48aff'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(n.ax, n.ay); g.lineTo(ex, ey); g.stroke(); }
+  g.globalAlpha = on ? 1 : 0.55 + 0.3 * k; g.strokeStyle = on ? '#fff' : '#d6bcff'; g.lineWidth = on ? 0.16 : 0.1;
+  if (!on) g.setLineDash([0.25, 0.2]);
+  g.beginPath(); g.moveTo(n.ax, n.ay); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]);
+  g.globalAlpha = on ? 1 : 0.5; g.fillStyle = '#c8a2ff'; disc(g, n.ax, n.ay, 0.2); g.fill(); disc(g, n.bx, n.by, 0.2); g.fill();
+  g.fillStyle = '#fff'; g.globalAlpha = on ? 0.9 : 0.4; disc(g, n.ax, n.ay, 0.09); g.fill(); disc(g, n.bx, n.by, 0.09); g.fill();
+  g.restore();
+}
 function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they leave the crossbow forward and never lie over the face; a big one is larger with a golden trail
-  const sp = Math.hypot(b.vx, b.vy) || 1, len = b.big ? 1.5 : 1.1, hh = len * DIM.bolt[1] / DIM.bolt[0];
-  if (b.big || b.how !== 'shot') { g.strokeStyle = b.big ? 'rgba(255,190,60,.55)' : 'rgba(255,230,140,.4)'; g.lineWidth = b.big ? 0.28 : 0.16; g.beginPath(); g.moveTo(b.x - b.vx / sp * len * 1.7, b.y - b.vy / sp * len * 1.7); g.lineTo(b.x, b.y); g.stroke(); }
-  if (ready('bolt')) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.drawImage(IMG.bolt, -len, -hh / 2, len, hh); g.restore(); }
+  const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
+  let len = b.big ? 1.5 : 1.1, tl = len * 1.7, tw = b.big ? 0.28 : 0.16, col = b.big ? 'rgba(255,190,60,.55)' : 'rgba(255,230,140,.4)', trail = b.big || b.how !== 'shot', tint = null;
+  if (b.shuttle) {   // out: a teal trail; back: a pale thin double line, and the bolt is lit
+    trail = false; len = 1.3; tint = b.back ? '#d8fff4' : null;
+    const c = b.back ? '216,255,244' : '111,224,192', w = b.back ? 0.07 : 0.24, l = b.back ? 2.6 : 2;
+    g.lineCap = 'round'; g.strokeStyle = `rgba(${c},${b.back ? 0.7 : 0.55})`; g.lineWidth = w;
+    for (const o of b.back ? [-0.12, 0.12] : [0]) { g.beginPath(); g.moveTo(b.x - ux * l - uy * o, b.y - uy * l + ux * o); g.lineTo(b.x - uy * o, b.y + ux * o); g.stroke(); }
+  } else if (b.pierce) {   // the needle: one big bolt and a long trail that thins away
+    trail = false; len = 2.3;
+    const l = 6, gr = g.createLinearGradient(b.x - ux * l, b.y - uy * l, b.x, b.y); gr.addColorStop(0, 'rgba(255,226,122,0)'); gr.addColorStop(1, 'rgba(255,240,170,.8)');
+    g.lineCap = 'round'; g.strokeStyle = gr; g.lineWidth = 0.34; g.beginPath(); g.moveTo(b.x - ux * l, b.y - uy * l); g.lineTo(b.x, b.y); g.stroke();
+    g.strokeStyle = gr; g.lineWidth = 0.12; g.globalAlpha = 0.9; g.stroke(); g.globalAlpha = 1;
+  } else if (b.straight) { len = 0.95; tl = 1.5; tw = 0.2; col = 'rgba(255,154,90,.6)'; }
+  if (trail) { g.strokeStyle = col; g.lineWidth = tw; g.beginPath(); g.moveTo(b.x - ux * tl, b.y - uy * tl); g.lineTo(b.x, b.y); g.stroke(); }
+  const hh = len * DIM.bolt[1] / DIM.bolt[0];
+  if (ready('bolt')) {
+    g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.drawImage(IMG.bolt, -len, -hh / 2, len, hh);
+    if (tint) { g.globalAlpha = 0.55; g.drawImage(tinted('bolt', tint), -len, -hh / 2, len, hh); }
+    g.restore();
+  }
 }
 // ---------- the hero ----------
 const SEG = [['hero-up', 0, 25], ['hero-upq', 25, 55], ['hero-backq', 55, 78], ['hero-side', 78, 115], ['hero-quarter', 115, 155], ['hero-front', 155, 181]];
@@ -297,7 +351,14 @@ function drawHero(g, m, dt) {
   }
   if (m.charge >= 1 && form(S, 'comet')) { g.globalAlpha = 0.6; g.drawImage(glowImg(), m.x - 1.4, cy - 1.4 + Math.sin(S.t * 30) * 0.05, 2.8, 2.8); g.globalAlpha = 1; }
   if (moving && m.charge >= RULES.chargeMin && form(S, 'wire')) { g.strokeStyle = TINT.spark; g.globalAlpha = 0.3; g.lineWidth = 0.05; disc(g, m.x, m.y, POWER.wireR); g.stroke(); g.globalAlpha = 1; }
-  spr(g, name, x, fy, 1.8, { flip: hero.flip, hop, tilt, alpha: a, grow: rec > 0.3 ? 1 - rec * 0.03 : null });
+  const hot = S.bow === 'spool' ? Math.min(1, (m.spool || 0) / POWER.spoolMax) : 0;
+  if (hot > 0.02) {   // the crossbow heats up the more it shoots: a glow at its mouth, steam when it is nearly red
+    const gx = m.x + ax * 0.55, gy = cy + 0.1 + ay * 0.3 - 0.15, gr = (0.5 + hot * 0.9) * (1 + Math.sin(NOW * 25) * 0.06);
+    g.globalAlpha = 0.25 + hot * 0.65; g.fillStyle = '#ff5a30'; disc(g, gx, gy, gr * 0.55); g.fill();
+    g.globalAlpha = hot * 0.9; g.fillStyle = '#ffd45a'; disc(g, gx, gy, gr * 0.28); g.fill(); g.globalAlpha = 1;
+    if (dt > 0 && hot > 0.55 && Math.random() < hot * 0.5) add({ k: 'dust', x: gx + (Math.random() - 0.5) * 0.3, y: gy - 0.2, vx: (Math.random() - 0.5) * 0.4, r: 0.12 + Math.random() * 0.1, life: 0.45 });
+  }
+  spr(g, name, x, fy, 1.8, { flip: hero.flip, hop, tilt, alpha: a, grow: rec > 0.3 ? 1 - rec * 0.03 : null, flash: hot * 0.28, flashC: '#ff3b20' });
 }
 
 // ---------- the creatures ----------
@@ -324,8 +385,13 @@ function drawFoe(g, f, dt) {
     else if (f.act === 'go') { tilt = (st.flip ? -1 : 1) * 0.2; if (dt > 0 && (st.dust += dt) > 0.05) { st.dust = 0; dust(f.x - Math.cos(f.a) * 0.6, foot - 0.05, 0.2); } }
   } else if (f.kind === 'clam') { if (NOW - st.spit < 0.3) n = 'flower-spit'; }
   else if (f.act) n = 'golem-ram'; else if (f.stuck > 0) n = 'golem-stun';
-  const flash = f.flash > 0 ? (boss ? 0.4 : 0.65) : f.ice > 0 ? 0.5 : 0, c = f.flash > 0 ? '#fff' : '#cfeeff';
+  if (f.shove) {   // thrown: leans back, flashes, leaves a trail of dust
+    tilt = Math.sign(f.shove.ux || 1) * 0.35; hop = 0.12;
+    if (dt > 0 && (st.dust += dt) > 0.03) { st.dust = 0; dust(f.x - f.shove.ux * 0.4, foot - 0.05, 0.28); }
+  }
+  const flash = f.flash > 0 ? (boss ? 0.4 : 0.65) : f.shove ? 0.45 : f.ice > 0 ? 0.5 : 0, c = f.flash > 0 || f.shove ? '#fff' : '#cfeeff';
   spr(g, n, f.x, foot, H, { flip: !boss && f.kind !== 'clam' && st.flip, hop, tilt, alpha: f.sleep ? 0.7 : 1, flash, flashC: c });
+  if (f.stun > 0) for (let i = 0; i < 3; i++) { const a = NOW * 7 + i * TAU / 3; star(g, f.x + Math.cos(a) * r * 0.75, foot - H - 0.05 + Math.sin(a) * 0.14, 0.15, '#ffe27a'); }
   if (f.sleep) {
     g.fillStyle = '#fff'; g.textAlign = 'center';
     for (let i = 0; i < 2; i++) { const k = (NOW / 1.6 + i / 2 + f.id * 0.37) % 1; g.globalAlpha = Math.sin(k * Math.PI); g.font = `800 ${0.4 + i * 0.2}px system-ui, sans-serif`; g.fillText('z', f.x + r * 0.5 + k * 0.5, foot - H - k * 0.9); }
@@ -339,6 +405,7 @@ function drawFoe(g, f, dt) {
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(f.x - w / 2 - 0.04, y - 0.04, w + 0.08, 0.22); g.fillStyle = C.bad; g.fillRect(f.x - w / 2, y, w * Math.max(0, f.hp / f.max), 0.14);
   }
 }
+function star(g, x, y, r, c) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? 0.38 * r : r, a = i * TAU / 8 - Math.PI / 2; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
 function flameShape(x, y, r, ph) {   // a tongue of flame with its foot at (x, y); added to the current path
   const g = G, sw = Math.sin(ph) * r * 0.35;
   g.moveTo(x - r, y); g.quadraticCurveTo(x - r * 0.9, y - r * 1.3, x + sw, y - r * 2.6); g.quadraticCurveTo(x + r * 0.9, y - r * 1.2, x + r, y); g.closePath();
@@ -365,8 +432,9 @@ export function draw(g, s, box, dt, stick) {
     for (const p of s.puffs) { const k = 1 - p.t / p.life, r = p.r * (0.35 + 0.35 * k) * 0.55; for (let i = -1; i <= 1; i++) flameShape(p.x + i * p.r * 0.5, p.y + 0.3 + Math.abs(i) * 0.1, r, NOW * 11 + p.x * 3 + i * 2 + 1); }
     g.fill(); g.globalAlpha = 1;
   }
-  // everything that stands: a list ordered by the feet
   for (const e of fx) if (GROUND[e.k]) paint(g, e, 0);
+  if (s.snare) drawSnare(g, s.snare);
+  // everything that stands: a list ordered by the feet
   L.length = 0; pn = 0; FIG.length = 0; fn_ = 0;
   fig(m.x, m.y + 0.38, 1.1, 1.8);
   for (const f of s.foes) if (seen(f.y, 3)) fig(f.x, f.y + f.r * 0.7, f.kind === 'boss' ? 3 : 1.4, HEIGHT_OF[f.kind]);
@@ -417,7 +485,7 @@ export function draw(g, s, box, dt, stick) {
     g.restore();
   }
   const boss = s.part.kind === 'boss';
-  for (const z of s.zones) circle(g, z.x, z.y, z.r, z.t / z.full);
+  for (const z of s.zones) circle(g, z.x, z.y, z.r, z.t / z.full, z.rev);
   if (s.bubble) circle(g, s.bubble.x, s.bubble.y, RULES.bubbleR, s.bubble.t / RULES.bubble);
   for (const z of s.zones) fall(g, boss ? 'boulder' : 'spit', z.x, z.y, z.r, Math.min(1, z.t / z.full));
   if (s.bubble) fall(g, 'boulder', s.bubble.x, s.bubble.y, RULES.bubbleR, Math.min(1, s.bubble.t / RULES.bubble));
@@ -428,9 +496,9 @@ export function draw(g, s, box, dt, stick) {
     g.fillStyle = 'rgba(255,255,255,.5)'; disc(g, stick.x + stick.dx * stick.r * 0.6, stick.y + stick.dy * stick.r * 0.6, stick.r * 0.42); g.fill();
   }
 }
-function circle(g, x, y, r, k) {
-  g.fillStyle = 'rgba(255,90,74,.2)'; disc(g, x, y, r); g.fill(); g.strokeStyle = C.bad; g.lineWidth = 0.07; g.stroke();
-  g.fillStyle = 'rgba(255,90,74,.42)'; disc(g, x, y, r * Math.min(1, k)); g.fill();
+function circle(g, x, y, r, k, rev) {   // rev: turned by the push, it is the hero's now, not red
+  g.fillStyle = rev ? 'rgba(159,232,255,.2)' : 'rgba(255,90,74,.2)'; disc(g, x, y, r); g.fill(); g.strokeStyle = rev ? C.own : C.bad; g.lineWidth = 0.07; g.stroke();
+  g.fillStyle = rev ? 'rgba(159,232,255,.42)' : 'rgba(255,90,74,.42)'; disc(g, x, y, r * Math.min(1, k)); g.fill();
 }
 function fall(g, n, x, y, r, k) {   // a drop or a stone falls from above; the shadow on the ground grows as it comes
   g.globalAlpha = 0.15 + 0.35 * k; g.fillStyle = '#000'; g.beginPath(); g.ellipse(x, y + 0.1, r * (0.2 + 0.5 * k), r * (0.1 + 0.25 * k), 0, 0, TAU); g.fill(); g.globalAlpha = 1;
@@ -457,6 +525,20 @@ function paint(g, e, dt) {
     const dx = e.x - e.ax, dy = e.y - e.ay;
     for (const [c, w] of [[TINT.spark, 0.2], ['#fff', 0.07]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.6); g.beginPath(); g.moveTo(e.ax, e.ay); e.j.forEach((j, i) => { const q = (i + 1) / 3; g.lineTo(e.ax + dx * q - dy * j * 0.3, e.ay + dy * q + dx * j * 0.3); }); g.lineTo(e.x, e.y); g.stroke(); }
   } else if (e.k === 'snap') { g.strokeStyle = '#fff'; g.lineWidth = 0.14; g.beginPath(); g.arc(e.x, e.y, SECTOR.r * 0.9, e.a - SECTOR.half, e.a + SECTOR.half); g.stroke(); }
+  else if (e.k === 'push') {
+    const q = 1 - (1 - k) * (1 - k);
+    g.globalAlpha = (1 - k) * 0.4; g.fillStyle = C.own; disc(g, e.x, e.y, e.r * q); g.fill();
+    g.globalAlpha = (1 - k) * 0.5; g.strokeStyle = '#0a3550'; g.lineWidth = 0.5 * (1 - k) + 0.08; disc(g, e.x, e.y, e.r * q); g.stroke();
+    g.globalAlpha = 1 - k; g.strokeStyle = C.own; g.lineWidth = 0.36 * (1 - k) + 0.05; disc(g, e.x, e.y, e.r * q); g.stroke();
+    g.globalAlpha = (1 - k) * 0.9; g.strokeStyle = '#fff'; g.lineWidth = 0.09; disc(g, e.x, e.y, e.r * q * 0.78); g.stroke();
+  }
+  else if (e.k === 'wire') {
+    g.lineCap = 'round'; g.strokeStyle = '#c8a2ff'; g.globalAlpha = 0.6 * (1 - k); g.lineWidth = 1.0 * (1 - k) + 0.15; g.beginPath(); g.moveTo(e.ax, e.ay); g.lineTo(e.bx, e.by); g.stroke();
+    g.strokeStyle = '#fff'; g.globalAlpha = 1 - k; g.lineWidth = 0.16 * (1 - k) + 0.03; g.stroke();
+  }
+  else if (e.k === 'fan') {
+    g.fillStyle = '#ffb070'; g.globalAlpha = 0.55 * (1 - k); g.beginPath(); g.moveTo(e.x, e.y); g.arc(e.x, e.y, 1.7 * (0.5 + k), e.a - POWER.shotFan / 2, e.a + POWER.shotFan / 2); g.closePath(); g.fill();
+  }
   else if (e.k === 'bang') {
     g.fillStyle = C.bad; g.textAlign = 'center'; g.font = '900 0.9px system-ui, sans-serif';
     for (const id of e.ids) { const f = cur && cur.foes.find((o) => o.id === id); if (f) { const y = f.y + f.r * 0.7 - HEIGHT_OF[f.kind] - 0.4 - k * 0.3; g.strokeStyle = '#2a0d0a'; g.lineWidth = 0.14; g.strokeText('!', f.x, y); g.fillText('!', f.x, y); } }
