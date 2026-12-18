@@ -1,16 +1,20 @@
-// The run without a screen: ten rooms in one arena, three kinds of sea creatures, a boss in the middle and at the end.
-// The diver shoots the nearest creature while standing; a run close to creatures charges a volley that stopping lets go.
-// A card before every room: six abilities, all fed by the volley or by the run that charges it. The third step of an
+// The run without a screen: ten parts of one unbroken descent, three kinds of creatures, a boss in the middle and at the end.
+// The hero shoots the nearest creature while standing; a run close to creatures charges a volley that stopping lets go.
+// A card at the end of every part: six abilities, all fed by the volley or by the run that charges it. The third step of an
 // ability is its evolution into one of two forms; two abilities at the second step that go together make a link.
-// Units: the arena is W × H, the diver is 0.36 in radius, time is in seconds. step() takes the finger's direction
-// and leaves what happened in `events` for the picture and the sound. While `pick` is set the fight waits for choose().
-export const W = 10, H = 13.5;
+// Units: the world is W wide and grows upwards (y falls, it runs through the whole run), the hero is 0.36 in radius, time is
+// in seconds. A part is a stretch of the world between two gates: creatures stand in sleeping groups, a cleared part leaves a prize
+// before the gate, the prize gives the reward (a card or hearts), then the gate opens in two passages (one before a boss), each
+// with a sign of what the next part gives; once the hero goes into one, the next part is built and the way back is shut.
+// step() takes the finger's direction and leaves what happened in `events` for the picture and the sound.
+// While `pick` is set the fight waits for choose().
+export const W = 10, BOSS_LEN = 13.5;
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
-  aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5,
+  aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8, wake: 7.5,   // nothing further than `reach` is shot or struck by the hero; a group wakes when she is nearer than `wake`
   chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.2,   // a full charge is a run of 4.5 units close to a creature; far from them it comes slowly
   still: 2, bubble: 1, bubbleR: 1.15,
-  slots: 4, rerolls: 2, breath: 2,
+  slots: 4, rerolls: 2, breath: 2, spring: 2, danger: 1.25,
 };
 export const KINDS = {
   crab: { hp: 10, r: 0.5, speed: 2 },
@@ -19,19 +23,18 @@ export const KINDS = {
   boss: { hp: 110, r: 1.05, speed: 1.1 },
 };
 const C = 'crab', R = 'ray', L = 'clam';
-export const ROOMS = [   // waves of a room; hp multiplies the creatures' health; threats — how many may attack at once
-  { hp: 1, threats: 2, waves: [[C, C, C]] },
-  { hp: 1.1, threats: 2, waves: [[R, R, L], [C, C]] },
-  { hp: 1.3, threats: 2, waves: [[C, C, C, C], [C, R, R]] },
-  { hp: 1.5, threats: 3, waves: [[L, L, C, C], [R, R, C, C]] },
-  { hp: 1.15, threats: 2, waves: [['boss']] },
-  { hp: 2, threats: 3, waves: [[C, C, C, C, C, L], [C, C, R, R, L]] },
-  { hp: 2.2, threats: 3, waves: [[R, R, R, L], [L, L, R, R, C]] },
-  { hp: 2.5, threats: 3, waves: [[C, C, C, L, L, R], [C, C, R, R, R, L]] },
-  { hp: 2.9, threats: 4, waves: [[C, C, C, C, C, R, R], [L, L, L, R, R], [C, C, C, C, L, L]] },
-  { hp: 4.2, threats: 3, waves: [['boss', C, C, L]] },
+export const ROOMS = [   // groups of a part; hp multiplies the creatures' health; threats — how many may attack at once
+  { hp: 1.5, threats: 2, groups: [[C, C], [C, C]] },
+  { hp: 1.8, threats: 2, groups: [[R, C], [R, L], [C, C]] },
+  { hp: 2.1, threats: 2, groups: [[C, C], [C, R], [C, C, R]] },
+  { hp: 2.4, threats: 3, groups: [[C, C], [L, C, R], [R, C, C]] },
+  { hp: 1.4, threats: 2, groups: [['boss']] },
+  { hp: 3.2, threats: 3, groups: [[C, C, C], [C, C, R, L], [C, R, R]] },
+  { hp: 3.5, threats: 3, groups: [[R, C, C], [R, R, L], [C, C, R]] },
+  { hp: 4, threats: 3, groups: [[C, C, L, R], [C, C, R, R], [C, C, L, R]] },
+  { hp: 4, threats: 3, groups: [[C, C, C, C, C, R, R], [C, C, L, L, R], [C, C, C, C, L]] },
+  { hp: 6.5, threats: 3, groups: [['boss', C, C, L]] },
 ];
-export const ROCKS = [{ x: 2.7, y: 5, r: 0.85 }, { x: 7.3, y: 8, r: 0.85 }];
 
 // ---------- the abilities ----------
 export const ABILITIES = {
@@ -56,8 +59,8 @@ export const form = (g, name) => g.forms.includes(name);
 export const linked = (g, l) => LINKS[l].every((id) => rank(g, id) >= 2);
 const by = (g, id, pair) => pair[Math.min(2, rank(g, id)) - 1];
 
-// three cards: an ability at its second step shows both of its forms; otherwise at least one card goes on with what is owned
-export function offer(g) {
+// three cards: an ability at its second step shows both of its forms; otherwise at least one card goes on with what is owned; `want`, the ability a sign promised, is always among them
+export function offer(g, want) {
   const ids = Object.keys(ABILITIES), full = ids.filter((id) => rank(g, id)).length >= RULES.slots;
   const mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(g.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const two = mix(ids.filter((id) => rank(g, id) === 2)), one = mix(ids.filter((id) => rank(g, id) === 1)), none = full ? [] : mix(ids.filter((id) => !rank(g, id)));
@@ -68,6 +71,10 @@ export function offer(g) {
   while (cards.length < 3 && rest.length) cards.push(rest.shift());
   while (cards.length < 3 && two.length > 1) cards.push(...ABILITIES[two.pop()].map((f, i, a) => ({ id: Object.keys(ABILITIES).find((k) => ABILITIES[k] === a || ABILITIES[k].includes(f)), step: 3, form: f })).slice(0, 3 - cards.length));
   if (cards.length < 3) cards.push({ id: 'breath' });
+  if (want && !cards.some((c) => c.id === want) && (want === 'breath' || (rank(g, want) < 3 && (rank(g, want) || !full)))) {   // the ability a sign promised is always there
+    const w = want === 'breath' ? [{ id: 'breath' }] : rank(g, want) === 2 ? ABILITIES[want].map((f) => ({ id: want, step: 3, form: f })) : [{ id: want, step: rank(g, want) + 1 }];
+    cards.splice(0, cards.length, ...w, ...cards.slice(0, 3 - w.length));
+  }
   for (const c of cards) {   // the link this card closes now, or the one it leads to
     for (const [l, p] of Object.entries(LINKS)) if (p.includes(c.id) && c.step < 3) {
       const o = rank(g, p.find((x) => x !== c.id));
@@ -79,14 +86,19 @@ export function offer(g) {
 export function choose(g, i) {
   const c = g.pick && g.pick[i];
   if (!c) return;
-  if (c.id === 'breath') g.me.hp = Math.min(RULES.hearts, g.me.hp + RULES.breath);
+  if (c.id === 'breath') heal(g, RULES.breath);
   else { g.own[c.id] = c.step; if (c.form) g.forms.push(c.form); }
-  g.pick = null; g.room++; g.clean = true; g.wave = -1; g.rest = 0.5; g.extra = 0;
-  g.puffs = []; g.mines = []; g.fish = []; g.bolts = []; g.later = [];
-  Object.assign(g.me, { charge: 0, queue: 0, again: 0, still: 0 });
-  g.events.push({ k: 'room', n: g.room });
+  g.pick = null;
+  if (g.room < 0) { g.room = 0; g.events.push({ k: 'room', n: 0 }); }   // the first card: the dive begins
+  else if (g.picks > 0) { g.picks--; g.pick = offer(g); g.events.push({ k: 'pick' }); }   // a danger gives two in a row
+  else if (g.part.cleared && !g.fork && !g.next && !g.prize) open(g);
 }
 export function reroll(g) { if (g.pick && g.rerolls > 0) { g.rerolls--; g.pick = offer(g); } }
+function heal(g, n) {
+  const was = g.me.hp;
+  g.me.hp = Math.min(RULES.hearts, was + n);
+  if (g.me.hp > was) g.events.push({ k: 'heal', n: g.me.hp - was });
+}
 
 const hyp = Math.hypot, TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -95,42 +107,200 @@ export function segDist(px, py, ax, ay, bx, by) {
   const k = l2 ? clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
   return hyp(px - ax - dx * k, py - ay - dy * k);
 }
-export const clear = (ax, ay, bx, by) => ROCKS.every((o) => segDist(o.x, o.y, ax, ay, bx, by) > o.r);
+export const clear = (g, ax, ay, bx, by, pad = 0) => {   // no rock between the two points
+  const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
+  for (const o of g.rocks) if (o.x + o.r + pad > x0 && o.x - o.r - pad < x1 && o.y + o.r + pad > y0 && o.y - o.r - pad < y1 && segDist(o.x, o.y, ax, ay, bx, by) <= o.r + pad) return false;
+  return true;
+};
 function random(seed) {
   let s = (seed >>> 0) || 1;
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export function create(seed = 1) {
+// ---------- the world: parts, their rocks, their gates ----------
+// rocks are circles only; a wall or a narrow way is a row of them. A layout is [x, u, r] with u the distance from the entrance
+const line = (x1, u1, x2, u2, r) => { const n = Math.max(1, Math.ceil(hyp(x2 - x1, u2 - u1) / (r * 1.5))); return Array.from({ length: n + 1 }, (_, i) => [x1 + (x2 - x1) * i / n, u1 + (u2 - u1) * i / n, r]); };
+const ring = (x, u, rr, r, skip) => Array.from({ length: 10 }, (_, i) => [x + Math.cos(i / 10 * TAU) * rr, u + Math.sin(i / 10 * TAU) * rr, r]).filter((_, i) => !skip.includes(i));
+export const LAYOUTS = [   // every way between them is 2.5 wide or more
+  [[2.6, 7, 1], [7.4, 10.5, 1], [3.2, 14.5, 0.9], [7.2, 18, 0.9]],   // pillars
+  [...line(0, 8.5, 6.6, 8.5, 0.7), ...line(10, 15, 3.4, 15, 0.7)],   // chicane
+  [[5, 11, 1.9], [1.2, 16.5, 0.8], [8.8, 6, 0.8], [8.6, 17.5, 0.7]],   // block
+  [...line(0, 12, 3, 12, 0.75), ...line(7, 12, 10, 12, 0.75), [5, 6.5, 0.9], [5, 17, 0.9]],   // door
+  [[0, 11, 0.8], [4.2, 11, 0.8], ...line(8.3, 11, 10, 11, 0.8), [2, 6.5, 0.7], [8, 17, 0.7]],   // two doors
+  [...line(0, 7.5, 6.2, 11.5, 0.65), ...line(10, 14.5, 3.8, 18.5, 0.65)],   // diagonals
+  [...ring(5, 12.5, 1.9, 0.6, [4, 5]), [1.5, 6.5, 0.7], [8.5, 18.5, 0.7]],   // hideout: a ring open towards the entrance
+  [[2, 6, 0.7], [6.2, 7.2, 0.6], [8.6, 10, 0.7], [3.8, 11, 0.6], [6.6, 14, 0.7], [1.6, 16, 0.6], [8.2, 18, 0.6], [4.6, 19.5, 0.6]],   // scatter
+];
+export const layoutRocks = (k, mirror, bottom, shift = 0) => LAYOUTS[k].map(([x, u, r]) => ({ x: mirror ? W - x : x, y: bottom - u - shift, r }));
+const spread = (a, b, step) => { if (b - a < 1e-9) return [a]; const n = Math.ceil((b - a) / step); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
+export function gateRow(w, closed) {   // the circles of a gate: the pillars, and the passages too while it is shut
+  const cut = [0, ...w.ops.flatMap((o) => [o.x - w.hw - 0.5, o.x + w.hw + 0.5]), W], rows = [];
+  for (let i = 0; i < cut.length; i += 2) for (const x of spread(cut[i], cut[i + 1], 0.8)) rows.push({ x, y: w.y, r: 0.5 });
+  if (closed) for (const o of w.ops) for (const x of spread(o.x - w.hw, o.x + w.hw, 0.8)) rows.push({ x, y: w.y, r: 0.5 });
+  return rows;
+}
+function seal(g) {   // what the hero and the creatures run into: the part's own rocks, its gate and the way back
+  const p = g.part, n = g.next;
+  g.rocks = [...p.rocks, ...gateRow(p.gate, !p.gate.open), ...gateRow(p.back, p.back.sealed), ...(n ? n.rocks : [])];
+  g.hi = p.bottom; g.lo = n ? n.top : p.top - (p.gate.open ? 3 : 0);
+}
+export function mesh(p, c) {   // the points of a 0.25 grid that are c away from the rocks and the side walls; `reach` — those the entrance gets to
+  const s = 0.25, w = Math.round(W / s) + 1, h = Math.floor(p.len / s) + 1, ok = new Uint8Array(w * h), reach = new Uint8Array(w * h), rocks = [...p.rocks, ...gateRow(p.gate, false)];
+  for (let j = 0; j < h; j++) {
+    const y = p.top + j * s;
+    if (y > p.bottom - 0.5) continue;
+    const near = rocks.filter((k) => Math.abs(k.y - y) < k.r + c);
+    for (let i = 0; i < w; i++) { const x = i * s; if (x >= c - 1e-6 && x <= W - c + 1e-6 && near.every((k) => hyp(k.x - x, k.y - y) - k.r >= c - 1e-6)) ok[j * w + i] = 1; }
+  }
+  const at = (x, y) => clamp(Math.round((y - p.top) / s), 0, h - 1) * w + clamp(Math.round(x / s), 0, w - 1), todo = [];
+  for (let j = 0; j < h; j++) if (p.top + j * s >= p.bottom - 3) for (let i = 0; i < w; i++) if (ok[j * w + i] && !reach[j * w + i]) { reach[j * w + i] = 1; todo.push(j * w + i); }
+  while (todo.length) {
+    const c0 = todo.pop(), i = c0 % w;
+    for (const n of [i > 0 ? c0 - 1 : -1, i < w - 1 ? c0 + 1 : -1, c0 - w, c0 + w]) if (n >= 0 && n < w * h && ok[n] && !reach[n]) { reach[n] = 1; todo.push(n); }
+  }
+  return { s, w, h, top: p.top, ok, reach, at };
+}
+
+export function create(seed = 1, at = 0, sign = null) {   // at and sign: start in a later part, as if entered by that sign (for the checks)
   const g = {
-    rnd: random(seed), t: 0, room: -1, wave: -1, rest: 0, over: '', hits: 0, events: [], own: {}, forms: [], rerolls: RULES.rerolls, pick: null, dealt: {},
-    me: { x: W / 2, y: H - 2.2, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, again: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
-    foes: [], bolts: [], zones: [], bubble: null, id: 0,
+    rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, forms: [], rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
+    parts: [], part: null, next: null, prize: null, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
+    me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, again: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
+    foes: [], bolts: [], zones: [], bubble: null,
     puffs: [], puffT: 0, puffD: 0, mines: [], mineT: 0, fish: [], extra: 0, rage: 0, bites: 0, wireT: 0, later: [],
   };
+  g.part = build(g, at, sign);
+  seal(g);
+  g.me.y = g.part.bottom - 2.2;
   g.pick = offer(g);
   return g;
 }
 
-function spawn(g, kind) {
-  const K = KINDS[kind], hp = K.hp * ROOMS[g.room].hp, f = { id: ++g.id, kind, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, ram: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0 };
-  let best = -1;
-  for (let i = 0; i < 14; i++) {   // the place farthest from the diver and the others out of a few tries
-    const x = kind === 'boss' ? W / 2 : 1 + g.rnd() * (W - 2), y = kind === 'boss' ? 2.6 : 1.2 + g.rnd() * (H * 0.6);
-    let d = Math.min(5, hyp(x - g.me.x, y - g.me.y));
-    for (const o of g.foes) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
-    for (const o of ROCKS) if (hyp(x - o.x, y - o.y) < o.r + f.r) d = -0.5;
-    if (d > best) { best = d; f.x = x; f.y = y; }
+function build(g, i, sign) {   // a part above the last one: its length, rocks, gate and sleeping groups
+  const prev = g.parts[g.parts.length - 1], bottom = prev ? prev.top : 0, R = ROOMS[i], last = i === ROOMS.length - 1, boss = i === 4 || last;
+  const len = boss ? BOSS_LEN : 24 + Math.round(g.rnd() * 16) / 2, top = bottom - len, single = i + 1 === 4 || i + 1 === ROOMS.length - 1;
+  const p = {
+    i, bottom, top, len, kind: boss ? 'boss' : 'room', sign: sign || null, rocks: [], layout: -1, mirror: false, hp: R.hp * (sign && sign.k === 'danger' ? RULES.danger : 1), threats: R.threats, cleared: false,
+    gate: { y: top, ops: last ? [] : single ? [{ x: W / 2 }] : [{ x: 2.5 }, { x: 7.5 }], hw: single ? 1.5 : 1.1, open: false },
+    back: { y: bottom, ops: prev ? prev.gate.ops : [], hw: prev ? prev.gate.hw : 0, sealed: !prev },
+  };
+  if (boss) p.rocks = [{ x: 2.7, y: top + 5, r: 0.85 }, { x: 7.3, y: top + 8, r: 0.85 }];
+  else {
+    let k;
+    do k = Math.floor(g.rnd() * LAYOUTS.length); while (k === g.layout);
+    g.layout = p.layout = k; p.mirror = g.rnd() < 0.5;
+    p.rocks = layoutRocks(k, p.mirror, bottom, g.rnd() * (len - 24));
+  }
+  g.parts.push(p);
+  const groups = R.groups.map((a) => [...a]);
+  if (sign && sign.k === 'danger') groups.push([...groups.reduce((b, o) => (o.length > b.length ? o : b))]);   // a danger: one group more, as big as the biggest
+  const m = boss ? null : mesh(p, 0.9), first = 7.5 + g.rnd(), end = len - 5 - g.rnd();
+  groups.forEach((kinds, k) => {
+    const d = groups.length < 2 ? first : first + (end - first) * k / (groups.length - 1) + (k && k < groups.length - 1 ? (g.rnd() - 0.5) * 2 : 0);
+    const cx = 2.5 + g.rnd() * 5, cy = clamp(bottom - d, top + 4, bottom - 7.2), mine = [];
+    for (const kind of kinds) {
+      const f = spawn(g, p, kind, k, boss ? null : { m, cx, cy, mine });
+      if (!boss) mine.push(f);
+    }
+  });
+  return p;
+}
+function spawn(g, p, kind, grp, area) {
+  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, ram: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0 };
+  let best = -Infinity;
+  if (!area) {   // the boss hall: the creatures stand far from the entrance and each other, the boss at the top
+    const door = { x: W / 2, y: p.bottom - 1 };
+    for (let i = 0; i < 14; i++) {
+      const x = kind === 'boss' ? W / 2 : 1 + g.rnd() * (W - 2), y = p.top + (kind === 'boss' ? 2.6 : 1.2 + g.rnd() * (BOSS_LEN * 0.6));
+      let d = Math.min(5, hyp(x - door.x, y - door.y));
+      for (const o of g.foes) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
+      for (const o of p.rocks) if (hyp(x - o.x, y - o.y) < o.r + f.r) d = -0.5;
+      if (d > best) { best = d; f.x = x; f.y = y; }
+    }
+  } else {   // a group: round its centre, on free ground the entrance gets to
+    const { m, cx, cy, mine } = area;
+    for (let i = 0; i < 14; i++) {
+      const x = clamp(cx + (g.rnd() - 0.5) * 5, 1, W - 1), y = clamp(cy + (g.rnd() - 0.5) * 3.2, p.top + 3.5, p.bottom - 7);
+      if (!m.reach[m.at(x, y)]) continue;
+      let d = 5;
+      for (const o of mine) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
+      if (d > best) { best = d; f.x = x; f.y = y; }
+    }
+    if (best === -Infinity) {   // no try fell on free ground: the nearest free point
+      f.x = cx; f.y = cy;
+      for (let c = 0, near = Infinity; c < m.reach.length; c++) {
+        const x = (c % m.w) * m.s, y = p.top + Math.floor(c / m.w) * m.s, d = hyp(x - cx, y - cy);
+        if (m.reach[c] && d < near) { near = d; f.x = x; f.y = y; }
+      }
+    }
   }
   g.foes.push(f);
+  return f;
 }
 
-function out(o, r) {   // out of the walls and the rocks
-  o.x = clamp(o.x, r, W - r); o.y = clamp(o.y, r, H - r);
-  for (const k of ROCKS) {
+function out(g, o, r) {   // out of the walls and the rocks
+  o.x = clamp(o.x, r, W - r); o.y = clamp(o.y, g.lo + r, g.hi - r);
+  for (const k of g.rocks) {
     const dx = o.x - k.x, dy = o.y - k.y, d = hyp(dx, dy) || 0.01, m = k.r + r;
     if (d < m) { o.x = k.x + (dx / d) * m; o.y = k.y + (dy / d) * m; }
   }
+}
+
+// ---------- the end of a part: the prize, the reward, the gate and its signs ----------
+function signs(g, n) {   // the two signs of a gate that leads to part n: different, one of them always a card
+  const ids = Object.keys(ABILITIES), full = ids.filter((id) => rank(g, id)).length >= RULES.slots;
+  const can = ids.filter((id) => (rank(g, id) ? rank(g, id) < 3 : !full));
+  const draw = (list, w) => { let x = g.rnd() * list.reduce((a, o) => a + w(o), 0); return list.find((o) => (x -= w(o)) < 0) || list[0]; };
+  const card = (list) => ({ k: 'card', id: draw(list, (id) => (rank(g, id) ? 3 : 1)) });
+  const one = can.length ? card(can) : { k: 'card', id: 'breath' };
+  const pool = [];
+  if (can.length > 1) pool.push([card(can.filter((id) => id !== one.id)), 2]);
+  if (n >= 2 && n !== 4 && n !== ROOMS.length - 1) pool.push([{ k: 'danger' }, 2]);
+  if (RULES.hearts - g.me.hp >= 2 && g.springAt !== n - 1) pool.push([{ k: 'spring' }, 3]);
+  const two = pool.length ? draw(pool, (o) => o[1])[0] : one.id === 'breath' ? { k: 'danger' } : { k: 'card', id: 'breath' };
+  if (two.k === 'spring') g.springAt = n;
+  return g.rnd() < 0.5 ? [one, two] : [two, one];
+}
+function open(g) {   // the gate opens: two passages (one before a boss), each with its sign
+  const p = g.part, sg = p.gate.ops.length > 1 ? signs(g, p.i + 1) : [{ k: 'boss' }];
+  p.gate.ops.forEach((o, i) => { o.sign = sg[i]; });
+  p.gate.open = true; g.fork = p.gate.ops.map((o) => ({ x: o.x, sign: o.sign }));
+  seal(g); g.events.push({ k: 'gate', fork: g.fork });
+}
+function reward(g) {   // the prize is taken: a card (two for a danger, with the promised ability for a card sign) or hearts
+  const s = g.part.sign || {};
+  g.events.push({ k: 'taken', x: g.prize.x, y: g.prize.y }); g.prize = null;
+  if (s.k === 'spring') { heal(g, RULES.spring); open(g); return; }
+  g.picks = s.k === 'danger' ? 1 : 0;
+  g.pick = offer(g, s.k === 'card' ? s.id : undefined); g.events.push({ k: 'pick' });
+}
+function enter(g) {   // the hero has gone into the next part: the way back is shut
+  const p = g.next;
+  g.part = p; g.next = null; p.back.sealed = true; g.room = p.i; g.clean = true;
+  g.parts = g.parts.filter((o) => o.i >= p.i - 1);
+  g.puffs = []; g.mines = []; g.fish = []; g.bolts = []; g.later = []; g.extra = 0;
+  Object.assign(g.me, { charge: 0, queue: 0, again: 0, still: 0 });
+  seal(g); g.events.push({ k: 'seal', y: p.bottom }, { k: 'room', n: p.i });
+}
+function progress(g, dt) {
+  const p = g.part, m = g.me, last = p.i === ROOMS.length - 1;
+  if (!p.cleared) {
+    if (g.foes.length) return;
+    p.cleared = true; g.zones = []; g.bubble = null; g.events.push({ k: 'clear' });
+    if (last) { g.rest = 1; return; }
+    if (g.clean) heal(g, 1);   // a part without a hit gives a heart back
+    if (p.kind === 'boss') heal(g, RULES.breath);   // a breath after the boss
+    g.prize = { x: W / 2, y: p.top + 2.2 }; g.events.push({ k: 'prize', x: g.prize.x, y: g.prize.y });
+    return;
+  }
+  if (last) { if ((g.rest -= dt) <= 0) { g.over = 'won'; g.events.push({ k: 'won' }); } return; }
+  if (g.prize && hyp(m.x - g.prize.x, m.y - g.prize.y) < 0.8) reward(g);
+  else if (g.fork && m.y < p.top) {   // she is in a passage: it is the one
+    const i = g.fork.reduce((b, o, j) => (Math.abs(o.x - m.x) < Math.abs(g.fork[b].x - m.x) ? j : b), 0), sign = g.fork[i].sign;
+    g.fork = null; p.gate.chosen = i;
+    g.next = build(g, p.i + 1, sign); seal(g);
+    g.events.push({ k: 'fork', i, x: p.gate.ops[i].x, sign }, { k: 'part', n: g.next.i });
+  } else if (g.next && m.y < p.top - 1.05) enter(g);
 }
 function hurtMe(g, by) {
   const m = g.me;
@@ -141,6 +311,7 @@ function hurtMe(g, by) {
 }
 export function hit(g, f, dmg, how) {
   if (f.born > 0 || f.hp <= 0) return;
+  if (f.sleep) wake(g, f.grp);   // a wound wakes the whole group
   if (f.kind === 'boss') dmg *= f.stuck > 0 ? 1.6 : 0.6;   // the shell: strike while it is stuck in the wall
   if (f.ice > 0) dmg *= by(g, 'cold', POWER.iceMore);
   g.dealt[how] = (g.dealt[how] || 0) + Math.min(dmg, f.hp);
@@ -151,9 +322,17 @@ export function hit(g, f, dmg, how) {
   if (f.ice > 0 && form(g, 'shatter')) { blast(g, f.x, f.y, POWER.shatterR, POWER.shatter, 'ice'); for (const o of near(g, f.x, f.y, POWER.shatterR)) freeze(g, o); }
   if (form(g, 'chain')) blast(g, f.x, f.y, POWER.chainR, POWER.chain, 'boom');
 }
+export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach;   // nothing further than `reach` is shot, struck or zapped
+function wake(g, grp) {
+  const ids = g.foes.filter((f) => f.grp === grp && f.sleep);
+  if (!ids.length) return;
+  for (const f of ids) f.sleep = false;
+  g.events.push({ k: 'wake', n: grp, ids: ids.map((f) => f.id), x: ids[0].x, y: ids[0].y });
+}
+export const awake = (g) => g.foes.some((f) => !f.sleep);
 export function targets(g) {
   const m = g.me;
-  return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && clear(m.x, m.y, f.x, f.y))
+  return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);
 }
 function shoot(g, f, dmg, big) {
@@ -175,7 +354,7 @@ function zap(g, f, dmg, from) {
   g.events.push({ k: 'zap', ax: from.x, ay: from.y, x: f.x, y: f.y });
   hit(g, f, dmg, 'spark');
 }
-function jump(g, f, n) { for (const o of near(g, f.x, f.y, by(g, 'spark', POWER.jumpR), f).slice(0, n)) zap(g, o, by(g, 'spark', POWER.jump), f); }
+function jump(g, f, n) { for (const o of near(g, f.x, f.y, by(g, 'spark', POWER.jumpR), f).filter((o) => seen(g, o)).slice(0, n)) zap(g, o, by(g, 'spark', POWER.jump), f); }
 function freeze(g, f) {
   if (f.ice > 0 || f.warm > 0 || f.act === 'go' || f.hp <= 0 || f.born > 0) return;
   f.ice = by(g, 'cold', POWER.ice) * (f.kind === 'boss' ? 0.4 : 1); f.chill = 0;
@@ -210,7 +389,7 @@ function powers(g, dt) {
   const m = g.me, P = POWER;
   g.rage = Math.max(0, g.rage - dt); g.mineT -= dt;
   for (const l of g.later) if ((l.t -= dt) <= 0) {
-    if (l.k === 'storm') for (const f of near(g, W / 2, H / 2, 99)) zap(g, f, P.storm, { x: f.x + (g.rnd() - 0.5) * 2, y: Math.max(0, f.y - 5) });
+    if (l.k === 'storm') for (const f of g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f))) zap(g, f, P.storm, { x: f.x + (g.rnd() - 0.5) * 2, y: Math.max(0, f.y - 5) });
   }
   g.later = g.later.filter((l) => l.t > 0);
   // the trail, and everything that burns: four times a second
@@ -243,7 +422,7 @@ function powers(g, dt) {
   while (g.fish.length < n) g.fish.push({ x: m.x, y: m.y, a: 0, cd: g.rnd() * 0.5 });
   g.fish.forEach((o, i) => {
     o.cd -= dt;
-    const prey = o.cd > 0 || g.rage <= 0 ? null : shark ? near(g, o.x, o.y, 99)[0] : near(g, m.x, m.y, 3.6)[i % Math.max(1, near(g, m.x, m.y, 3.6).length)];
+    const prey = o.cd > 0 || g.rage <= 0 ? null : shark ? near(g, o.x, o.y, 99).find((f) => seen(g, f)) : near(g, m.x, m.y, 3.6)[i % Math.max(1, near(g, m.x, m.y, 3.6).length)];
     const w = g.t * 2 + i / n * TAU, to = prey || { x: m.x + Math.cos(w) * 1.3, y: m.y + Math.sin(w) * 1.3 };
     const dx = to.x - o.x, dy = to.y - o.y, d = hyp(dx, dy), s = Math.min(d, (shark ? 10 : 8) * dt);
     if (d > 0.01) { o.x += dx / d * s; o.y += dy / d * s; o.a = Math.atan2(dy, dx); }
@@ -266,15 +445,16 @@ function diver(g, dx, dy, dt) {
     const x = m.x, y = m.y;
     if (!m.moving) {
       m.queue = m.again = 0;
-      if (rank(g, 'mines') && g.mineT <= 0 && g.foes.length) { g.mineT = POWER.mineEvery; g.mines.push({ x, y, t: 0 }); g.events.push({ k: 'mine', x, y }); }
+      if (rank(g, 'mines') && g.mineT <= 0 && awake(g)) { g.mineT = POWER.mineEvery; g.mines.push({ x, y, t: 0 }); g.events.push({ k: 'mine', x, y }); }
     }
     m.moving = true; m.still = 0; m.dx = dx / l; m.dy = dy / l;
     m.x += m.dx * v * dt; m.y += m.dy * v * dt;
-    out(m, m.r);
+    out(g, m, m.r);
     const was = m.charge, way = hyp(m.x - x, m.y - y);   // rubbing against a wall charges nothing
-    m.close = g.foes.some((f) => f.born <= 0 && hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
-    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : RULES.far));
-    if (rank(g, 'trail') && g.foes.length && (g.puffD += way) > 0.42) { g.puffD = 0; g.puffs.push({ x: m.x, y: m.y, t: 0, r: by(g, 'trail', POWER.puff), life: by(g, 'trail', POWER.puffLife) }); }
+    const live = g.foes.filter((f) => f.born <= 0 && !f.sleep);   // creatures that sleep, or none at all, charge nothing
+    m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
+    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0));
+    if (rank(g, 'trail') && awake(g) && (g.puffD += way) > 0.42) { g.puffD = 0; g.puffs.push({ x: m.x, y: m.y, t: 0, r: by(g, 'trail', POWER.puff), life: by(g, 'trail', POWER.puffLife) }); }
     if (was < 1 && m.charge >= 1) g.events.push({ k: 'full', x: m.x, y: m.y });
   } else {
     if (m.moving) { m.moving = false; m.shot = RULES.aim; }
@@ -297,7 +477,7 @@ function diver(g, dx, dy, dt) {
     } else m.shot = Math.max(0.05, m.shot - dt);
   }
   // no resting place: a bubble swells under a diver who stands still, and bursts
-  if (!g.bubble && m.still > RULES.still && g.foes.length) { g.bubble = { x: m.x, y: m.y, t: 0 }; g.events.push({ k: 'bubble' }); }
+  if (!g.bubble && m.still > RULES.still && awake(g)) { g.bubble = { x: m.x, y: m.y, t: 0 }; g.events.push({ k: 'bubble' }); }
   if (g.bubble && (g.bubble.t += dt) >= RULES.bubble) {
     const b = g.bubble; g.bubble = null; m.still = 0;
     g.events.push({ k: 'pop', x: b.x, y: b.y, r: RULES.bubbleR });
@@ -308,13 +488,25 @@ function diver(g, dx, dy, dt) {
 // where a diver on the run will be in t seconds: the creatures strike there, so running round and round is no shelter
 function ahead(g, t) {
   const m = g.me, o = { x: m.x + m.vx * t, y: m.y + m.vy * t };
-  out(o, m.r);
+  out(g, o, m.r);
   return o;
 }
 // ---------- the creatures: act is '' (moving), 'wind' (the attack is being shown), 'go' (it is on) ----------
 const busy = (g) => g.foes.filter((f) => f.act === 'wind' || f.act === 'go').length + g.zones.length + (g.bubble ? 1 : 0);
-function walk(g, f, x, y, dt, k = 1) {
-  const dx = x - f.x, dy = y - f.y, d = hyp(dx, dy) || 1, s = KINDS[f.kind].speed * k * dt;
+function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the way is gone round on the side the point lies on
+  const ax = x - f.x, ay = y - f.y, al = ax * ax + ay * ay || 1;
+  let b = null, bt = Infinity, tx = x, ty = y;
+  for (const o of g.rocks) {
+    const t = ((o.x - f.x) * ax + (o.y - f.y) * ay) / al;
+    if (t > 0 && t < bt && segDist(o.x, o.y, f.x, f.y, x, y) < o.r + f.r + 0.1) { b = o; bt = t; }
+  }
+  if (b) {
+    const cx = b.x - f.x, cy = b.y - f.y, dc = hyp(cx, cy) || 1;
+    if (!f.side) f.side = cx * ay - cy * ax > 0 ? 1 : -1;
+    const a = Math.atan2(cy, cx) + f.side * (Math.asin(Math.min(1, (b.r + f.r + 0.15) / dc)) + 0.25);
+    tx = f.x + Math.cos(a); ty = f.y + Math.sin(a);
+  } else f.side = 0;
+  const dx = tx - f.x, dy = ty - f.y, d = hyp(dx, dy) || 1, s = KINDS[f.kind].speed * k * dt;
   f.x += (dx / d) * s; f.y += (dy / d) * s;
 }
 export const SECTOR = { r: 2.1, half: 0.75 };   // the crab's claw
@@ -324,20 +516,25 @@ export const inSector = (f, o) => {
   const a = Math.atan2(o.y - f.y, o.x - f.x) - f.a;
   return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < SECTOR.half;
 };
-export function dashEnd(f, len) {   // where a dash along f.a ends: the wall or the length
+export function dashEnd(g, f, len, stop = true) {   // where a dash along f.a ends: the wall, a rock (unless `stop` is off) or the length
   const c = Math.cos(f.a), s = Math.sin(f.a), r = f.r;
   let d = len;
   if (c > 0.001) d = Math.min(d, (W - r - f.x) / c); else if (c < -0.001) d = Math.min(d, (r - f.x) / c);
-  if (s > 0.001) d = Math.min(d, (H - r - f.y) / s); else if (s < -0.001) d = Math.min(d, (r - f.y) / s);
+  if (s > 0.001) d = Math.min(d, (g.hi - r - f.y) / s); else if (s < -0.001) d = Math.min(d, (g.lo + r - f.y) / s);
+  if (stop) for (const o of g.rocks) {
+    const px = f.x - o.x, py = f.y - o.y, R = o.r + r, b = px * c + py * s, q = px * px + py * py - R * R, disc = b * b - q;
+    if (q >= 0 && disc >= 0 && -b - Math.sqrt(disc) >= 0) d = Math.min(d, -b - Math.sqrt(disc));
+  }
   return Math.max(0, d);
 }
 function creature(g, f, dt) {
   const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind];
   f.flash = Math.max(0, f.flash - dt);
   if (f.born > 0) { f.born -= dt; return; }
+  if (f.sleep) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
   f.wait -= dt;
-  const ready = f.wait <= 0 && busy(g) < ROOMS[g.room].threats;
+  const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats;   // no attack begins from beyond the screen
   const wind = (t) => { f.act = 'wind'; f.t = f.full = t; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };
   if (f.act === 'wind') f.t -= dt;
 
@@ -349,19 +546,19 @@ function creature(g, f, dt) {
     if (d < 1.7 && ready) { f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(0.6); return; }
     if (d > 1.1) { const to = ahead(g, Math.min(0.9, d / 5)); walk(g, f, to.x, to.y, dt); }
   } else if (f.kind === 'ray') {
-    if (f.act === 'wind') { if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(f, 7.5); g.events.push({ k: 'dash', x: f.x }); } return; }
+    if (f.act === 'wind') { if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 7.5); g.events.push({ k: 'dash', x: f.x }); } return; }
     if (f.act === 'go') { dash(g, f, 15, dt, 0.45); if (f.left <= 0) { f.act = ''; f.wait = 1.8 + g.rnd(); } return; }
     if (ready && d < 7.5) { const to = ahead(g, 0.8); f.a = Math.atan2(to.y - f.y, to.x - f.x); wind(0.75); return; }
     const a = Math.atan2(f.y - m.y, f.x - m.x) + 0.5 * f.turn;   // circles at a distance
     walk(g, f, m.x + Math.cos(a) * 4, m.y + Math.sin(a) * 4, dt);
     if (f.x < f.r + 0.1 || f.x > W - f.r - 0.1) f.turn = -f.turn;
   } else if (f.kind === 'clam') {
-    if (ready) { for (const t of g.room > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: 0.75 + t * 0.3 }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
+    if (ready) { for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: 0.75 + t * 0.3 }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
   } else {   // the boss rams; out of its way it sticks in the wall and is open to blows. Below half it also drops circles.
     if (f.stuck > 0) { f.stuck -= dt; return; }
     if (f.act === 'wind') {
       if (f.t > 0.4) { const to = ahead(g, 0.45); f.a = Math.atan2(to.y - f.y, to.x - f.x); }   // follows the diver, then holds the line
-      if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(f, 99); g.events.push({ k: 'ram', x: f.x }); }
+      if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 99, false); g.events.push({ k: 'ram', x: f.x }); }
       return;
     }
     if (f.act === 'go') {
@@ -373,7 +570,7 @@ function creature(g, f, dt) {
       if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
       return;
     }
-    if (f.wait <= 0) { f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }
+    if (ready) { f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }
     if (d > 2) walk(g, f, m.x, m.y, dt);
   }
 }
@@ -388,20 +585,7 @@ function dash(g, f, v, dt, wide) {
 export function step(g, dx, dy, dt) {
   if (g.over || g.pick) return;
   g.t += dt;
-  const room = ROOMS[g.room], last = g.wave + 1 >= room.waves.length;
-  if (g.foes.length <= (last || g.wave < 0 ? 0 : 1) && (g.rest -= dt) <= 0) {
-    if (last) {
-      if (g.room + 1 >= ROOMS.length) { g.over = 'won'; g.events.push({ k: 'won' }); return; }
-      if (g.clean && g.me.hp < RULES.hearts) { g.me.hp++; g.events.push({ k: 'heal' }); }   // a room without a hit gives a heart back
-      if (room.waves[0][0] === 'boss') g.me.hp = Math.min(RULES.hearts, g.me.hp + RULES.breath);   // a breath after the boss
-      g.pick = offer(g); g.events.push({ k: 'pick' });
-      return;
-    }
-    g.wave++;
-    for (const k of room.waves[g.wave]) spawn(g, k);
-    g.rest = g.wave + 1 >= room.waves.length ? 1 : 0.4;
-    g.events.push({ k: 'wave', n: g.wave });
-  }
+  for (const f of g.foes) if (f.sleep && hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.wake) wake(g, f.grp);
   diver(g, dx, dy, dt);
   powers(g, dt);
   for (const f of g.foes) if (f.hp > 0) creature(g, f, dt);
@@ -410,7 +594,7 @@ export function step(g, dx, dy, dt) {
       const ex = o.x - f.x, ey = o.y - f.y, e = hyp(ex, ey) || 0.01, w = f.r + o.r;
       if (e < w) { const p = (w - e) / 2; f.x -= (ex / e) * p; f.y -= (ey / e) * p; o.x += (ex / e) * p; o.y += (ey / e) * p; }
     }
-    out(f, f.r);
+    out(g, f, f.r);
   }
   for (const z of g.zones) if ((z.t += dt) >= z.full) {
     z.done = true; g.events.push({ k: 'pop', x: z.x, y: z.y, r: z.r });
@@ -432,54 +616,137 @@ export function step(g, dx, dy, dt) {
       if (on) { const a = Math.atan2(on.y - f.y, on.x - f.x), d = f.r + 0.2; g.events.push({ k: 'bounce', x: f.x, y: f.y }); g.bolts.push({ ...b, x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, vx: Math.cos(a) * RULES.bolt, vy: Math.sin(a) * RULES.bolt, to: on, left: b.left - 1, t: 0 }); }
       b.done = true;
     }
-    else if (b.t > 2 || b.x < 0 || b.x > W || b.y < 0 || b.y > H || !clear(x, y, b.x, b.y)) b.done = true;
+    else if (b.t > 2 || b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y)) b.done = true;
   }
-  const had = g.foes.length;
   g.foes = g.foes.filter((f) => f.hp > 0); g.bolts = g.bolts.filter((b) => !b.done); g.zones = g.zones.filter((z) => !z.done);
-  if (had && !g.foes.length && g.wave + 1 >= room.waves.length) { g.rest = 1; g.zones = []; g.bubble = null; g.events.push({ k: 'clear' }); }
+  progress(g, dt);
 }
 
-// ---------- players for the checks: stand, circle (runs round and stops on a clock), play (looks at the attacks) ----------
+// ---------- players for the checks: stand, circle (runs round and stops on a clock), flee (runs back to the entrance on a clock),
+// play (looks at the attacks, goes to the next group, the prize and the passage it likes) ----------
 export function danger(g, x, y) {
   const o = { x, y, r: g.me.r };
   let d = 0;
   for (const z of g.zones) d += Math.max(0, z.r + 0.3 - hyp(x - z.x, y - z.y)) * 3;
   if (g.bubble) d += Math.max(0, RULES.bubbleR + 0.3 - hyp(x - g.bubble.x, y - g.bubble.y)) * 3;
   for (const f of g.foes) {
-    if (f.ice > 0.4) continue;
+    if (f.ice > 0.4 || f.sleep) continue;
     if (f.kind === 'crab' && f.act === 'wind' && inSector(f, { ...o, r: 0.8 })) d += 3 - hyp(x - f.x, y - f.y);
     if ((f.kind === 'ray' || f.kind === 'boss') && (f.act === 'wind' || f.act === 'go')) {
-      const l = dashEnd(f, f.kind === 'ray' ? 7.5 : 99), w = (f.kind === 'ray' ? 0.45 : 0.85) + 0.65;
+      const l = dashEnd(g, f, f.kind === 'ray' ? 7.5 : 99, f.kind === 'ray'), w = (f.kind === 'ray' ? 0.45 : 0.85) + 0.65;
       d += Math.max(0, w - segDist(x, y, f.x, f.y, f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l)) * 3;
     }
   }
   return d;
 }
-export function bot(name) {
-  let goal = null, react = 0, hold = 0;
-  return (g, dt) => {
-    const m = g.me;
-    if (name === 'stand') return [0, 0];
-    if (name === 'circle') {   // round the arena: 0.9 s of running, 0.5 s of standing, whatever happens
+// the way round the rocks: a grid of the part, the steps to a goal from each point of it, and a walk down them
+const NAV = new WeakMap();
+const navOf = (p) => { let n = NAV.get(p); if (!n) NAV.set(p, n = mesh(p, 0.5)); return n; };
+function snap(n, x, y) {   // the free point nearest to (x, y)
+  const c = n.at(x, y);
+  if (n.reach[c]) return c;
+  let best = c, near = Infinity;
+  for (let i = 0; i < n.reach.length; i++) if (n.reach[i]) { const d = hyp((i % n.w) * n.s - x, n.top + Math.floor(i / n.w) * n.s - y); if (d < near) { near = d; best = i; } }
+  return best;
+}
+function field(n, x, y) {
+  const { w, h, reach } = n, d = new Float64Array(w * h).fill(Infinity), heap = [];
+  const push = (c, v) => { heap.push([v, c]); for (let i = heap.length - 1; i > 0;) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
+  const pop = () => {
+    const top = heap[0], end = heap.pop();
+    if (heap.length) { heap[0] = end; for (let i = 0; ;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } }
+    return top;
+  };
+  const s0 = snap(n, x, y);
+  d[s0] = 0; push(s0, 0);
+  while (heap.length) {
+    const [v, c] = pop();
+    if (v > d[c]) continue;
+    const ci = c % w, cj = (c / w) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ni = ci + di, nj = cj + dj, nc = nj * w + ni;
+      if ((!di && !dj) || ni < 0 || nj < 0 || ni >= w || nj >= h || !reach[nc] || (di && dj && !(reach[cj * w + ni] && reach[nj * w + ci]))) continue;
+      const nv = v + (di && dj ? 1.414 : 1);
+      if (nv < d[nc]) { d[nc] = nv; push(nc, nv); }
+    }
+  }
+  return d;
+}
+function route(g, n, d, m) {   // the farthest point of the way down the field that a straight line reaches clear of the rocks
+  let c = snap(n, m.x, m.y), best = null, first = null;
+  for (let k = 0; k < 16; k++) {
+    let nb = c;
+    const ci = c % n.w, cj = (c / n.w) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ni = ci + di, nj = cj + dj;
+      if (ni >= 0 && nj >= 0 && ni < n.w && nj < n.h && d[nj * n.w + ni] < d[nb]) nb = nj * n.w + ni;
+    }
+    if (nb === c) break;
+    c = nb;
+    const pt = { x: (c % n.w) * n.s, y: n.top + Math.floor(c / n.w) * n.s };
+    first = first || pt;
+    if (clear(g, m.x, m.y, pt.x, pt.y, m.r + 0.1)) best = pt; else if (best) break;
+  }
+  return best || first || m;
+}
+export function bot(name, cards = 'focus') {
+  let goal = null, react = 0, hold = 0, fld = null, mark = { x: 0, y: 0, t: 0 }, shake = 0, sa = 0;
+  const go = (g, key, x, y, stop) => {   // a step along the way to a point; null when it is reached
+    const m = g.me, n = navOf(g.part);
+    if (hyp(m.x - x, m.y - y) < stop) return null;
+    if (!fld || fld.key !== key || fld.p !== g.part) fld = { key, p: g.part, d: field(n, x, y) };
+    const to = route(g, n, fld.d, m);
+    return [to.x - m.x, to.y - m.y];
+  };
+  const fork = (g) => {   // the passage with the sign she likes: her own ability, hearts when low, a danger when strong
+    const hp = g.me.hp, want = cards.split(',');
+    const worth = (s) => (s.k === 'spring' ? (hp <= 2 ? 12 : hp <= 3 ? 8 : hp <= 4 ? 3 : 0)
+      : s.k === 'danger' ? (cards !== 'none' && hp >= 5 ? 5 : -1)
+        : s.k === 'card' && s.id !== 'breath' ? (cards === 'focus' ? (rank(g, s.id) ? 10 + rank(g, s.id) : 2) : want.includes(s.id) ? 10 : rank(g, s.id) ? 2 : 1) : 0);
+    return g.fork.reduce((b, o, i) => (worth(o.sign) > worth(g.fork[b].sign) ? i : b), 0);
+  };
+  const onward = (g) => {   // a cleared part: to the prize, to the passage, through it
+    const m = g.me, p = g.part;
+    if (g.prize) return go(g, 'prize', g.prize.x, g.prize.y, 0.3) || [0, 0];
+    if (g.fork) { const o = g.fork[fork(g)]; return (m.y > p.top + 1.6 && go(g, 'gate' + o.x, o.x, p.top + 1.2, 0.3)) || [o.x - m.x, -1]; }
+    if (g.next) return [p.gate.ops[p.gate.chosen].x - m.x, -1];
+    return [0, 0];
+  };
+  const move = (g, dt) => {
+    const m = g.me, p = g.part;
+    if (name === 'stand') return p.cleared ? onward(g) : [0, 0];
+    if (name === 'circle') {   // round the start of the part: 0.9 s of running, 0.5 s of standing, whatever happens
+      if (p.cleared) return onward(g);
       if (g.t % 1.4 > 0.9) return [0, 0];
-      const a = Math.atan2(m.y - H / 2, m.x - W / 2) + 0.5, x = W / 2 + Math.cos(a) * 3.6, y = H / 2 + Math.sin(a) * 4.8;
+      const cy = p.bottom - BOSS_LEN / 2, a = Math.atan2(m.y - cy, m.x - W / 2) + 0.5, x = W / 2 + Math.cos(a) * 3.6, y = cy + Math.sin(a) * 4.8;
       return [x - m.x, y - m.y];
+    }
+    if (name === 'flee') {   // back to the entrance, with a stop to shoot on a clock
+      if (p.cleared) return onward(g);
+      if (!awake(g) || g.t % 1.4 > 0.9) return [0, 0];
+      return [(W / 2 - m.x) * 0.3, 1];
     }
     react -= dt; hold -= dt;
     const here = danger(g, m.x, m.y);
     if (here > 0 && react <= -0.22) {   // a person needs about a fifth of a second
-      let best = Infinity, go = [0, 0];
+      let best = Infinity, run = [0, 0];
       for (let i = 0; i < 48; i++) {
-        const a = (i / 16) * TAU, l = 1.1 + (i >> 4) * 0.8, p = { x: m.x + Math.cos(a) * l, y: m.y + Math.sin(a) * l };
-        out(p, m.r);
-        const v = danger(g, p.x, p.y) * 3 + danger(g, (p.x + m.x) / 2, (p.y + m.y) / 2) + hyp(p.x - W / 2, p.y - H / 2) * 0.05 + l * 0.15 + g.foes.reduce((n, o) => n + (o.kind === 'crab' && o.ice <= 0 ? Math.max(0, 2 - hyp(o.x - p.x, o.y - p.y)) * 0.4 : 0), 0);
-        if (v < best) { best = v; go = [p.x - m.x, p.y - m.y]; }
+        const a = (i / 16) * TAU, l = 1.1 + (i >> 4) * 0.8, q = { x: m.x + Math.cos(a) * l, y: m.y + Math.sin(a) * l };
+        out(g, q, m.r);
+        const v = danger(g, q.x, q.y) * 3 + danger(g, (q.x + m.x) / 2, (q.y + m.y) / 2) + Math.abs(q.x - W / 2) * 0.05 + l * 0.15 + (clear(g, m.x, m.y, q.x, q.y, m.r) ? 0 : 3) + g.foes.reduce((n, o) => n + (o.kind === 'crab' && o.ice <= 0 && !o.sleep ? Math.max(0, 2 - hyp(o.x - q.x, o.y - q.y)) * 0.4 : 0), 0);
+        if (v < best) { best = v; run = [q.x - m.x, q.y - m.y]; }
       }
       goal = null;
-      return go;
+      return run;
     }
     if (here <= 0) react = 0;
-    if (!g.foes.length) return [0, 0];
+    if (p.cleared) { goal = null; return onward(g); }
+    if (!targets(g).length) {   // nothing to shoot: on to the nearest creature, round the rocks
+      goal = null;
+      const f = g.foes.reduce((b, o) => (!b || hyp(o.x - m.x, o.y - m.y) < hyp(b.x - m.x, b.y - m.y) ? o : b), null);
+      return (f && go(g, 'foe' + f.id + ':' + Math.round(f.x) + ':' + Math.round(f.y), f.x, f.y, 1)) || [0, 0];
+    }
+    if (!awake(g)) return [0, 0];   // a sleeping group in sight: stand and shoot
     if (goal) {
       const dx = goal.x - m.x, dy = goal.y - m.y;
       if (hyp(dx, dy) > 0.2 && (goal.t -= dt) > 0) return [dx, dy];
@@ -489,19 +756,31 @@ export function bot(name) {
     if (hold > 0) return [0, 0];
     let top = null, n = -Infinity;
     for (let i = 0; i < 30; i++) {
-      const p = { x: m.r + g.rnd() * (W - 2 * m.r), y: m.r + g.rnd() * (H - 2 * m.r) };
-      out(p, m.r);
-      const way = hyp(p.x - m.x, p.y - m.y);
-      if (way < 1.2 || way > 6) continue;
-      let v = -danger(g, p.x, p.y) * 2 - way * 0.25;
-      for (const o of g.foes) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 3.2 : 1.6) - hyp(o.x - p.x, o.y - p.y));
-      if (g.foes.some((o) => clear(p.x, p.y, o.x, o.y))) v += 2;
+      const q = { x: m.r + g.rnd() * (W - 2 * m.r), y: clamp(m.y + (g.rnd() - 0.5) * 12, p.top + 1.5, p.bottom - 1.5) };
+      out(g, q, m.r);
+      const way = hyp(q.x - m.x, q.y - m.y);
+      if (way < 1.2 || way > 6 || !clear(g, m.x, m.y, q.x, q.y, m.r + 0.1)) continue;
+      let v = -danger(g, q.x, q.y) * 2 - way * 0.25;
+      for (const o of g.foes) if (!o.sleep) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 3.2 : 1.6) - hyp(o.x - q.x, o.y - q.y));
+      if (g.foes.some((o) => !o.sleep && hyp(o.x - q.x, o.y - q.y) <= RULES.reach && clear(g, q.x, q.y, o.x, o.y))) v += 2;
       v += Math.min(1, way / RULES.chargeRun) * 2.5;
-      for (const o of g.foes) if (segDist(o.x, o.y, m.x, m.y, p.x, p.y) < RULES.close) { v += 1; break; }   // past a creature: that is where the charge is
-      if (v > n) { n = v; top = p; }
+      for (const o of g.foes) if (!o.sleep && segDist(o.x, o.y, m.x, m.y, q.x, q.y) < RULES.close) { v += 1; break; }   // past a creature: that is where the charge is
+      if (v > n) { n = v; top = q; }
     }
     goal = top && { ...top, t: 1.6 };
     return goal ? [goal.x - m.x, goal.y - m.y] : [0, 0];
+  };
+  return (g, dt) => {
+    const m = g.me, v = move(g, dt);
+    if (name !== 'play') return v;
+    // a watchdog: running for a while and getting nowhere means a shake in a random direction
+    if (shake > 0) { shake -= dt; return [Math.cos(sa), Math.sin(sa)]; }
+    mark.t += dt;
+    if (mark.t > 1.5) {
+      if (hyp(v[0], v[1]) > 0.2 && hyp(m.x - mark.x, m.y - mark.y) < 0.25 && !g.pick) { shake = 0.5; sa = g.rnd() * TAU; goal = null; fld = null; }
+      mark = { x: m.x, y: m.y, t: 0 };
+    }
+    return v;
   };
 }
 // who picks the cards: `none` leaves them, `any` takes the first that comes, `focus` goes for evolutions, a list of names goes for those first
@@ -516,7 +795,7 @@ export function picker(how) {
   };
 }
 export function play(name, cards, seed, limit = 1200) {
-  const g = create(seed), b = bot(name), p = picker(cards), dt = 1 / 60;
+  const g = create(seed), b = bot(name, cards), p = picker(cards), dt = 1 / 60;
   while (!g.over && g.t < limit) {
     if (g.pick) choose(g, p(g));
     const [x, y] = b(g, dt); step(g, x, y, dt); g.events.length = 0;
