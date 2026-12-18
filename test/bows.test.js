@@ -1,15 +1,14 @@
 // The crossbow parts and the push: every part does what its rule says, and a run without a part or an act is the run of 0.4.0.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { BOWS, POWER, RULES, KINDS, W, create, step, choose, play, act, reflex } from '../public/sim.js';
 
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(kit, foes = []) {   // an open field, the hero at (5, 0), creatures that sit still and cannot be killed by accident
-  const g = create(3, 0, null, kit); choose(g, 0);
+  const g = create(3, 0, null, kit); g.pick = null; g.room = 0;
   g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
   for (const [kind, x, y, extra] of foes) {
-    const f = { id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, ram: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
+    const f = { id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
     g.foes.push(f);
   }
   g.part.cleared = false;
@@ -18,16 +17,8 @@ function arena(kit, foes = []) {   // an open field, the hero at (5, 0), creatur
 const run = (g, secs, dx = 0, dy = 0, each) => { const ev = []; for (let i = 0; i < Math.round(secs / dt); i++) { step(g, dx, dy, dt); if (each) each(g); ev.push(...g.events); g.events.length = 0; } return ev; };
 const count = (ev, k) => ev.filter((e) => e.k === k).length;
 
-test('without a part and an act a run is the run of 0.4.0, to the last number (the numbers come from main)', () => {
-  const gold = JSON.parse(readFileSync(new URL('./main-runs.json', import.meta.url)));
-  for (const [who, cards] of [['play', 'focus'], ['circle', 'any']]) for (const s of [1, 2, 3]) {
-    for (const kit of [undefined, {}, { bow: '', act: '' }, { bow: 'nonsense', act: 'nonsense' }]) {
-      const g = play(who, cards, s, 400, kit), now = { over: g.over, t: +g.t.toFixed(4), room: g.room, hits: g.hits, hp: g.me.hp, x: +g.me.x.toFixed(3), y: +g.me.y.toFixed(3), dealt: Object.fromEntries(Object.entries(g.dealt).map(([k, v]) => [k, +v.toFixed(3)])) };
-      assert.deepEqual(now, gold[`${who}/${cards}/${s}`], `${who}/${cards}/${s}`);
-      if (kit) break;   // one pass of the odd kits is enough on the first seed; the rest checks the plain call
-    }
-  }
-  const g = create(1); assert.equal(g.bow, ''); assert.equal(g.act, ''); assert.equal(g.actReady, false); assert.equal(act(g), false);
+test('without a part and an act: no part, no act, nothing to press', () => {
+  for (const kit of [undefined, {}, { bow: '', act: '' }, { bow: 'nonsense', act: 'nonsense' }]) { const g = create(1, 0, null, kit); assert.equal(g.bow, ''); assert.equal(g.act, ''); assert.equal(g.actReady, false); assert.equal(act(g), false); }
 });
 
 test('the six parts are in the table, and only the stride and the spool have no volley', () => {
@@ -36,7 +27,7 @@ test('the six parts are in the table, and only the stride and the spool have no 
 });
 
 test('shuttle: the bolts fly to the edge of the reach, come back to where she is now, go through, and meet a creature once each way', () => {
-  const g = arena({ bow: 'shuttle' }, [['crab', 5, -3], ['crab', 5, -6]]); g.me.charge = 1;
+  const g = arena({ bow: 'shuttle' }, [['crab', 5, -3, { stun: 1e9 }], ['crab', 5, -6, { stun: 1e9 }]]); g.me.charge = 1;
   const seen = new Map(), last = new Map(), backs = [];
   let moved = false;
   const ev = run(g, 3, 0, 0, (g) => {
@@ -75,13 +66,15 @@ test('needle: the whole volley is one bolt with the summed damage, through all i
   assert.equal(hits.filter((e) => e.x > 8).length, 0, 'the one off the line is spared');
 });
 
-test('snare: a stop with a charge sets one ray to the nearest creature; the first to cross it takes the whole volley; a new one replaces the old; it lives 6 s', () => {
-  const g = arena({ bow: 'snare' }, [['crab', 5, -3], ['crab', 5, -5]]); g.me.charge = 1;
+test('snare: a stop with a charge sets one ray; it arms for half a second; then the first to touch it springs it and the volley hits all on the ray; a new one replaces the old; it lives 6 s', () => {
+  const g = arena({ bow: 'snare' }, [['crab', 5, -3], ['crab', 5, -5], ['crab', 8.5, -3]]); g.me.charge = 1;
   const ev = run(g, 0.3);
   assert.equal(count(ev, 'snare'), 1); assert.equal(count(ev, 'volley'), 0, 'no bolts to fly'); assert.equal(g.bolts.filter((b) => b.big).length, 0);
-  const trip = ev.find((e) => e.k === 'trip'), hit = ev.filter((e) => e.k === 'hit' && e.how === 'volley');
-  assert.ok(trip && trip.y > -4, 'the nearer one crosses first');
-  assert.equal(hit.length, 1); assert.equal(hit[0].dmg, RULES.volleyDmg * RULES.volley * POWER.snare);
+  assert.equal(count(ev, 'trip'), 0, 'it is still arming'); assert.ok(g.snare && !g.snare.armed && g.snare.t > 0 && g.snare.t < POWER.snareArm);
+  const ev1 = run(g, 0.4);
+  const trip = ev1.find((e) => e.k === 'trip'), hit = ev1.filter((e) => e.k === 'hit' && e.how === 'volley');
+  assert.equal(count(ev1, 'snarearm'), 1); assert.ok(trip && trip.y > -4, 'the nearer one is first'); assert.ok('ax' in trip && 'bx' in trip && 'by' in trip);
+  assert.equal(hit.length, 2, 'both on the ray, the one off it is not touched'); assert.equal(hit[0].dmg, RULES.volleyDmg * RULES.volley * POWER.snare);
   assert.equal(g.snare, null, 'a tripped ray is spent');
   // a ray nobody crosses: sleepers do not trip it; it dies after its time; a newer one replaces it
   const h = arena({ bow: 'snare' }, [['clam', 5, -7.7, { sleep: true, grp: 7 }]]); h.me.charge = 0.5;
