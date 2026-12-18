@@ -12,15 +12,15 @@ import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
-import { TINT, cardHtml, ownHtml, pauseHtml } from './cards.js';
+import { TINT, DMG_NAME, cardHtml, ownHtml, pauseHtml, linkBadge } from './cards.js';
 import { BOW_IDS, bowTile, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
 addIcons();
 const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });
-delete progress.seen;   // an old save may carry it; it is not written any more   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
+const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
+delete progress.seen;   // an old save may carry it; it is not written any more
 const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
 const ask = new URLSearchParams(location.search);
@@ -30,8 +30,9 @@ const panOf = (x) => ((x ?? W / 2) / W - 0.5) * 0.8;
 let run = 0, runT = 0;
 const last = {}, soft = (k, f) => { const now = performance.now(); if (now - (last[k] || 0) > 60) { last[k] = now; f(); } };   // many at once sound as one
 const SOUND = {
-  shot: (e) => note(880 * vary(0.03), { type: 'triangle', vol: 0.08, dur: 0.12, to: 520, pan: panOf(e.x) }),
-  volley: (e) => { run++; note(semi(520, Math.min(12, run * 2)), { type: 'triangle', vol: 0.13, dur: 0.16, lp: 3200, pan: panOf(e.x) }); },
+  shot: (e) => (e.copy ? soft('cshot', () => note(1320 * vary(0.03), { type: 'sine', vol: 0.025, dur: 0.1, to: 900, pan: panOf(e.x) })) : note(880 * vary(0.03), { type: 'triangle', vol: 0.08, dur: 0.12, to: 520, pan: panOf(e.x) })),
+  volley: (e) => {
+    if (e.copy) return soft('cvol', () => note(660, { type: 'sine', vol: 0.04, dur: 0.16, to: 520, pan: panOf(e.x) })); run++; note(semi(520, Math.min(12, run * 2)), { type: 'triangle', vol: 0.13, dur: 0.16, lp: 3200, pan: panOf(e.x) }); },
   full: () => { note(784, { vol: 0.14, dur: 0.22 }); note(1175, { vol: 0.1, dur: 0.3, delay: 0.06 }); haptic(12); },
   release: () => { knock(0.8, { f: 260 }); haptic(18); },
   zap: (e) => soft('zap', () => burst({ type: 'highpass', f0: 2600, f1: 5200, vol: 0.12, dur: 0.07, pan: panOf(e.x) })),
@@ -66,7 +67,12 @@ const SOUND = {
   gate: () => { knock(0.8, { f: 150 }); note(330, { vol: 0.1, dur: 0.5, to: 660 }); },
   fork: (e) => note(semi(440, 5), { type: 'triangle', vol: 0.1, dur: 0.25, pan: panOf(e.x) }),
   seal: () => { knock(1.1, { f: 130 }); haptic(15); },
-  act: () => { knock(1.3, { f: 85 }); knock(0.6, { f: 170 }); haptic(28); },
+  act: (e) => { if (e.copy) return soft('cact', () => note(247, { type: 'sine', vol: 0.06, dur: 0.3, to: 196, pan: panOf(e.x) })); knock(1.3, { f: 85 }); knock(0.6, { f: 170 }); haptic(28); },
+  twin: (e) => soft('twin', () => { note(659, { type: 'sine', vol: 0.05, dur: 0.25, to: 988, pan: panOf(e.x) }); note(1319, { type: 'sine', vol: 0.025, dur: 0.2, delay: 0.07, pan: panOf(e.x) }); }),
+  echo: (e) => soft('echo', () => { note(880, { type: 'sine', vol: 0.05, dur: 0.3, to: 700, pan: panOf(e.x) }); note(1320, { type: 'sine', vol: 0.025, dur: 0.25, delay: 0.09, pan: panOf(e.x) }); }),
+  overkill: (e) => { knock(1.0, { f: 120, pan: panOf(e.x) }); burst({ f0: 1600, f1: 200, vol: 0.18, dur: 0.3, pan: panOf(e.x) }); haptic(20); },
+  give: () => soft('give', () => note(330, { type: 'triangle', vol: 0.07, dur: 0.45, to: 165 })),
+  iceboom: (e) => soft('iceboom', () => { burst({ type: 'highpass', f0: 4200, f1: 7000, vol: 0.1, dur: 0.12, pan: panOf(e.x) }); note(2093, { vol: 0.05, dur: 0.3, delay: 0.03, pan: panOf(e.x) }); }),
   bump: (e) => { knock(0.7, { f: 330, pan: panOf(e.x) }); haptic(12); },
   actready: () => { note(1319, { vol: 0.045, dur: 0.35 }); note(1760, { vol: 0.03, dur: 0.4, delay: 0.07 }); },
   trip: (e) => { note(660, { type: 'triangle', vol: 0.12, dur: 0.12, to: 180, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 3000, f1: 6000, vol: 0.1, dur: 0.06, pan: panOf(e.x) }); haptic(14); },
@@ -117,7 +123,7 @@ function push() {
 }
 
 // ---------- the game ----------
-let checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
+let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
 const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
@@ -145,6 +151,7 @@ function take(i) {
   for (const n of c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
   haptic(c.step === 3 ? 30 : 12);
   choose(g, i); mode = 'play'; shown = ''; prev = 0; show('hud', 'build');
+  if (c.now && c.link) { const p = $('plaque'); p.innerHTML = linkBadge(c.link); p.hidden = false; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); }
 }
 $('cards').addEventListener('click', (e) => { const b = e.target.closest('.pc'); if (b && mode === 'pick' && waitT <= 0) take(Number(b.dataset.i)); });
 on('btnReroll', () => { if (mode === 'pick' && waitT <= 0) { reroll(g); cards(); } });
@@ -166,6 +173,7 @@ function press() {   // not ready: a quiet refusal, the button shivers
   if (act(g)) { if (!progress.tapped && !checking) { progress.tapped = true; save(SAVE_KEY, progress); } } else blink('no');
 }
 btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
+$('plaque').addEventListener('animationend', () => { $('plaque').hidden = true; });
 btn.addEventListener('animationend', () => btn.classList.remove('pop', 'no'));
 function actButton() {
   const on = mode === 'play' && !!g && !!g.act;
@@ -186,11 +194,12 @@ function update(dt) {
     if (auto) reflex(g);
     const [x, y] = auto ? auto(g, STEP) : push();
     step(g, x, y, STEP);
-    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); }
+    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; }
     g.events.length = 0;
   }
   if ((runT += dt) > 0.4 && !g.me.queue) { run = 0; runT = 0; }
   hud(); actButton();
+  if (giveBlink) { giveBlink = false; const h = $('hearts').children[g.me.hp]; if (h) { h.classList.remove('gv'); void h.offsetWidth; h.classList.add('gv'); } }   // a heart paid, not lost to a blow: it blinks, nothing shakes
   if (g.pick) { left = 0; cards(); }
 }
 const perf = perfStrip();
@@ -207,7 +216,10 @@ function draw(dt) {
     }
     if (hint && mode === 'play' && g.part.i < 1) {
       ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `700 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center';
-      ctx.fillText(t('hint'), w / 2, (g.me.y - cam.top) * box.k + 3.4 * box.k, box.k * W - 20 * dpr);
+      const words = t('hint').split(' '), lines = [''], max = Math.min(box.k * W, w) - 24 * dpr, lh = 20 * dpr;   // two lines if need be, and always above the push button
+      for (const x of words) { const l = lines.length - 1, tryIt = lines[l] ? lines[l] + ' ' + x : x; if (ctx.measureText(tryIt).width > max && lines[l]) lines.push(x); else lines[l] = tryIt; }
+      const br = btn.hidden ? null : btn.getBoundingClientRect(), y = Math.min((g.me.y - cam.top) * box.k + 3.4 * box.k, br ? br.top * dpr - 14 * dpr - (lines.length - 1) * lh : 1e9);
+      lines.forEach((l, i) => ctx.fillText(l, w / 2, y + i * lh));
     }
   }
   if (perf) perf.draw(ctx, w, h, dpr, 'v' + VERSION);
@@ -224,7 +236,6 @@ loop((dt, now) => {
 
 // ---------- screens ----------
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const names = { shot: 'd.shot', volley: 'd.volley', spark: 'w.storm.shot', ice: 'd.ice', burn: 'w.storm.run', boom: 'd.boom', exec: 'w.hunt.volley', gin: 'w.trap.volley', push: 'd.push', wolf: 'w.pack.volley', fly: 'w.pack.shot' };   // a name for every `how` of sim.js
 const chosen = () => (BOW_IDS.includes(progress.bow) ? progress.bow : '');
 function bows() {
   const b = chosen();
@@ -248,11 +259,11 @@ function finish() {
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = ownHtml(g);
-  $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(names[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
+  $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(DMG_NAME[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
   show('end');
 }
 let from = 'play';
-function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); $('pauseB').innerHTML = pauseHtml(g); $('pause').hidden = false; } }
+function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; $('pauseB').innerHTML = pauseHtml(g); $('pause').hidden = false; } }
 on('btnPause', pause); on('btnPickPause', pause);
 on('btnResume', () => { mode = from; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);

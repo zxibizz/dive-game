@@ -51,12 +51,13 @@
   .pc.evo { box-shadow: 0 0 0 3px #2a1a10, 0 7px 0 3px #2a1a10, 0 0 22px -2px var(--c); background: linear-gradient(120deg, #4a7a3a, #2c4a2a 75%); } .pc em.swap { opacity: .85; display: flex; align-items: center; gap: 4px; } .wi { display: inline-grid; } .wi svg { width: 15px; height: 15px; }
   .pips { display: flex; gap: 3px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; } .pips i.on { opacity: 1; }
   #pick .low { display: flex; justify-content: space-between; align-items: center; min-height: 46px; gap: 10px; }
-  #btnReroll { padding: 11px 16px; border-radius: 14px; background: #2c4a2a; border: 3px solid #2a1a10; color: #fff; font-weight: 700; font-size: 15px; } #btnReroll[hidden] { display: none; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; } #pickB { flex-wrap: nowrap; gap: 7px; } .own { display: grid; justify-items: center; gap: 3px; } .own svg { width: 24px; height: 24px; } .own.evo svg { filter: drop-shadow(0 0 5px currentColor); } .own .pips i { width: 4px; height: 4px; }
+  #btnReroll { white-space: nowrap; flex: none; padding: 11px 16px; border-radius: 14px; background: #2c4a2a; border: 3px solid #2a1a10; color: #fff; font-weight: 700; font-size: 15px; } #btnReroll[hidden] { display: none; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; } #pickB { flex-wrap: nowrap; gap: 7px; min-width: 0; }
+  @media (max-width: 400px) { #btnReroll { padding: 11px 11px; font-size: 14px; } #pickB { gap: 4px; } #pickB .own svg { width: 21px; height: 21px; } #pick .low { gap: 6px; } } .own { display: grid; justify-items: center; gap: 3px; } .own svg { width: 24px; height: 24px; } .own.evo svg { filter: drop-shadow(0 0 5px currentColor); } .own .pips i { width: 4px; height: 4px; }
   #build { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 54px); justify-content: center; pointer-events: none; z-index: 2; } #build[hidden] { display: none; }
   #build .own { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 10px; background: rgba(20, 38, 22, .55); } #build .own svg { width: 17px; height: 17px; } #build { gap: 6px; }
   .own.none { color: #fff; } .own.none svg { opacity: .28; } .own.none .pips i { opacity: .12; }
-  #pauseB { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; text-align: left; max-height: 50vh; overflow: auto; color: #fff; } @media (max-height: 700px) { #pauseB { max-height: 36vh; } } #pauseB { } #pauseB li { display: flex; gap: 9px; align-items: center; padding: 6px 9px; border-radius: 13px; background: #2c4a2a; border: 2px solid #2a1a10; }
+  #pauseB { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; text-align: left; max-height: 50vh; overflow: auto; color: #fff; } @media (max-height: 700px) { #pauseB { max-height: 56vh; } #pauseB li { padding: 4px 8px; } } #pauseB { } #pauseB li { display: flex; gap: 9px; align-items: center; padding: 6px 9px; border-radius: 13px; background: #2c4a2a; border: 2px solid #2a1a10; }
   #pauseB .sl { flex: none; display: flex; gap: 2px; } #pauseB .sl svg { width: 26px; height: 26px; } #pauseB .none { opacity: .5; background: #26402a; } #pauseB .none .sl { opacity: .45; } #pauseB .tx { display: flex; flex-direction: column; min-width: 0; font-size: 12.5px; line-height: 1.2; } #pauseB b { font-size: 15px; line-height: 1.15; } #pauseB small { font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
   #pauseB .pips i { width: 5px; height: 5px; } #pauseB .lk { background: #4d4a1c; } #pauseB b.n { background: #fff3; border-radius: 4px; padding: 0 3px; } #pauseB .wi svg { width: 20px; height: 20px; }
   #endB { justify-content: center; align-self: center; padding: 9px 16px; border-radius: 16px; background: #2c4a2a; border: 3px solid #2a1a10; } #endB:empty { display: none; } #endD { margin: 0; font-size: 15px; opacity: .85; }
@@ -66,6 +67,10 @@
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21C4 15 1 11.500 1 7.500A5.500 5.500 0 0112 5a5.500 5.500 0 0111 2.500C23 11.500 20 15 12 21z'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21C4 15 1 11.500 1 7.500A5.500 5.500 0 0112 5a5.500 5.500 0 0111 2.500C23 11.500 20 15 12 21z'/%3E%3C/svg%3E") center / contain no-repeat; }
   #hearts i.no { background: rgba(255, 255, 255, .28); }
+  #hearts i.gv { animation: gv .9s steps(1) 1; } @keyframes gv { 0%, 40%, 80% { background: #ff4d6d; filter: drop-shadow(0 0 6px #ff4d6d); } 20%, 60%, 100% { background: rgba(255, 255, 255, .28); filter: none; } }   /* a heart paid (blood): it blinks, no shake */
+  #plaque { position: fixed; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top) + 100px); transform: translateX(-50%); pointer-events: none; display: grid; justify-items: center; gap: 2px; padding: 9px 20px 10px; border-radius: 18px; background: rgba(28, 44, 26, .9); border: 3px solid #ffe08a; box-shadow: 0 0 0 3px #2a1a10, 0 0 26px -2px #ffe08a; color: #fff; text-align: center; }
+  #plaque[hidden] { display: none; } #plaque small { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ffe08a; } #plaque .r { display: flex; align-items: center; gap: 10px; } #plaque b { font-size: 24px; line-height: 1.1; } #plaque .wi svg { width: 30px; height: 30px; }
+  #plaque.on { animation: plaque 1.5s ease-out forwards; } @keyframes plaque { 0% { opacity: 0; transform: translateX(-50%) scale(.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1.08); } 22% { transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) scale(1); } }
   #title { display: block; width: min(300px, 70vw); height: auto; aspect-ratio: 3 / 2; margin: -2vh 0 -1vh; pointer-events: none; }
   @media (max-height: 700px) { #title { width: 132px; margin: -1vh 0 -2vh; } #home h1 { margin: 1vh 0 1vh; } #home .mid { gap: 11px; } }
   @media (max-height: 460px) { #title { display: none; } }
@@ -79,6 +84,7 @@
   <span id="where" class="num"></span>
 </div>
 <div class="row" id="build" hidden></div>
+<div id="plaque" hidden></div>
 <button id="act" hidden aria-label="push"></button>
 
 <main id="home" class="screen" hidden>

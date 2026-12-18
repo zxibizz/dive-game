@@ -1,7 +1,7 @@
 // The ways on the screen: colours and icons of the six ways and the four places, the three cards, the row of what the heroine has.
 // The words of a rule are made of a template (lang/*.js) and the numbers of POWER, so they never drift from the rules.
 import { t, lang } from './kit/i18n.js';
-import { POWER, SLOTS, LINKS } from './sim.js';
+import { W, POWER, SLOTS, LINKS } from './sim.js';
 
 export const TINT = { hunt: '#ff9a3c', pack: '#ffe066', trap: '#7ddc6a', echo: '#b79bff', blood: '#ff4d6d', storm: '#62d0ff', breath: '#ff3d9a' };
 const S = 'fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"';
@@ -26,22 +26,35 @@ export const slotIcon = (s) => svg(SLOT_ICON[s]);
 const wayIcon = (way) => `<span class="wi" style="color:${TINT[way]}">${icon(way)}</span>`;
 const pips = (n) => `<span class="pips">${[1, 2, 3].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 
-// ---------- the numbers of the rules: POWER first; what the rules have not got yet (echo, blood, storm) stands here until they do ----------
+// ---------- the numbers of the rules: all from POWER, so a phrase never drifts from the rules ----------
 const pct = (p) => p.map((x) => Math.round(x * 100));
-const P = POWER;
-const SOON = { echoShot: [3, 2], echoVolley: [50, 80], echoRun: [3, 5], echoAct: [60, 100], bloodShot: [12, 18], bloodVolley: [2.5, 3.5], bloodRun: [20, 30], bloodAct: [3, 2], stormShot: [4, 3], stormJump: [2, 3], stormVolley: [4, 2] };
-const num = (k) => (P[k] !== undefined ? P[k] : SOON[k]);
+const P = POWER, two = (x) => [x, x], wide = (p) => p.map((x) => Math.round(x / W * 100));   // two: a number that does not change with the step; wide: units of the field as a share of its width
 const NUMS = {   // the numbers a rule line takes, in the order of {0} {1}: pairs for the first and the second step
   'hunt.shot': () => [P.hunt], 'hunt.volley': () => [pct(P.exec)], 'hunt.run': () => [P.rush], 'hunt.act': () => [P.actMark],
-  'pack.shot': () => [P.flyEvery, [P.flyLife, P.flyLife]], 'pack.volley': () => [P.wolf], 'pack.run': () => [P.runFlies], 'pack.act': () => [P.actFlies],
-  'trap.shot': () => [P.bombEvery], 'trap.volley': () => [P.gins, P.ginHold], 'trap.run': () => [P.runBomb], 'trap.act': () => [P.shoveBoom],
-  'echo.shot': () => [num('echoShot')], 'echo.volley': () => [num('echoVolley')], 'echo.run': () => [num('echoRun')], 'echo.act': () => [num('echoAct')],
-  'blood.shot': () => [num('bloodShot')], 'blood.volley': () => [num('bloodVolley')], 'blood.run': () => [num('bloodRun')], 'blood.act': () => [num('bloodAct')],
-  'storm.shot': () => [num('stormShot'), num('stormJump')], 'storm.volley': () => [num('stormVolley')], 'storm.run': () => [], 'storm.act': () => [],
+  'pack.shot': () => [P.flyEvery, two(P.flyLife)], 'pack.volley': () => [P.wolf], 'pack.run': () => [P.runFlies], 'pack.act': () => [P.actFlies],
+  'trap.shot': () => [P.bombEvery], 'trap.volley': () => [P.gins, P.ginHold], 'trap.run': () => [wide(P.runBomb)], 'trap.act': () => [P.shoveBoom],
+  'echo.shot': () => [P.echoEvery], 'echo.volley': () => [pct(P.echoVol), two(P.echoGap)], 'echo.run': () => [P.twinLife, two(Math.round(P.twinDmg * 100))], 'echo.act': () => [pct(P.echoAct), two(P.echoActGap)],
+  'blood.shot': () => [pct(P.bloodDmg)], 'blood.volley': () => [P.bloodMul], 'blood.run': () => [pct(P.bloodKill)], 'blood.act': () => [P.bloodPush],
+  'storm.shot': () => [P.stormEvery, P.stormJump], 'storm.volley': () => [P.chillNeed, two(P.ice)], 'storm.run': () => [two(P.puffLife)], 'storm.act': () => [two(P.actZap)],
 };
-const PEAKS = { 'hunt.volley': () => [Math.round(P.execBack * 100)], 'hunt.act': () => [Math.round(P.bumpKill * 100)], 'trap.act': () => [P.shoveHold] };   // the numbers of a peak line
+const PEAKS = {   // the numbers of a peak line
+  'hunt.volley': () => [Math.round(P.execBack * 100)], 'hunt.act': () => [Math.round(P.bumpKill * 100)], 'trap.act': () => [P.shoveHold],
+  'echo.run': () => [Math.round(P.twinDmg * 100)], 'echo.act': () => [P.echoWide],
+  'blood.shot': () => [P.bloodTempo, P.bloodLow], 'blood.volley': () => [P.bloodKills], 'blood.act': () => [P.bloodLow],
+  'storm.shot': () => [P.stormFreeze], 'storm.volley': () => [P.iceBoom], 'storm.run': () => [P.trailBoom], 'storm.act': () => [P.actFreeze],
+};
+const LINKNUMS = { houndmark: [P.houndMark], twice: [P.twiceGap], wrath: [P.wrath], trophy: [P.trophy], kennel: [], scorch: [P.scorchLife] };
 const fmt = (x) => (Number.isInteger(x) ? String(x) : x.toLocaleString(lang === 'ru' ? 'ru' : 'en', { maximumFractionDigits: 2 }));
-const fill = (s, vals, mark) => s.replace(/\{(\d)\}/g, (_, i) => (mark && mark[i] ? `<b class="n">${fmt(vals[i])}</b>` : fmt(vals[i])));
+let rules = null;
+const form = (n, forms) => {   // `{0|enemy|enemies}`: the number and the word in the form the number asks for (one / few / many; two forms: one / the rest)
+  rules = rules && rules.l === lang ? rules : { l: lang, r: new Intl.PluralRules(lang) };
+  const c = rules.r.select(n), i = forms.length === 2 ? (c === 'one' ? 0 : 1) : c === 'one' ? 0 : c === 'few' ? 1 : 2;
+  return forms[Math.min(i, forms.length - 1)];
+};
+const fill = (s, vals, mark) => s.replace(/\{(\d)(?:\|([^}]*))?\}/g, (_, i, f) => {
+  const n = fmt(vals[i]), v = mark && mark[i] ? `<b class="n">${n}</b>` : n;
+  return f ? `${v} ${form(vals[i], f.split('|'))}` : v;
+});
 // the rule of a card at a step: step 2 marks the numbers that are new; the peak line is only what the peak adds
 export function ruleText(way, slot, step) {
   const id = way + '.' + slot;
@@ -49,9 +62,12 @@ export function ruleText(way, slot, step) {
   const pairs = NUMS[id](), s = Math.min(2, step) - 1;
   return fill(t(`w.${id}.1`), pairs.map((p) => p[s]), step === 2 ? pairs.map((p) => p[0] !== p[1]) : null);
 }
+export const linkText = (l) => fill(t(`l.${l}.d`), LINKNUMS[l]);
+export const HOW = { shot: '#fff', volley: '#ffc857', spark: TINT.storm, ice: '#d4f3ff', burn: '#ff8a3c', boom: '#ffb04a', exec: TINT.hunt, gin: TINT.trap, wolf: TINT.pack, fly: TINT.pack, push: '#9fe8ff', echo: TINT.echo, cut: TINT.blood, fire: '#ff6a2a' };   // the colour of the number of each kind of damage
+export const DMG_NAME = { shot: 'd.shot', volley: 'd.volley', spark: 'w.storm.shot', ice: 'd.ice', burn: 'w.storm.run', boom: 'd.boom', exec: 'w.hunt.volley', gin: 'w.trap.volley', push: 'd.push', wolf: 'w.pack.volley', fly: 'w.pack.shot', echo: 'd.echo', cut: 'd.cut', fire: 'd.fire' };   // a name for every `how` of sim.js
 export const wayName = (way) => t('a.' + way);
 export const cardName = (way, slot) => t(`w.${way}.${slot}`);
-const linkLine = (l) => `${t('l.' + l)} — ${t(`l.${l}.d`)}`;
+const linkLine = (l) => `${t('l.' + l)} — ${linkText(l)}`;
 
 export function cardHtml(c, hp) {
   if (c.id === 'breath') return `<span class="ic">${icon('breath')}</span><span class="tx"><b>${t('breath')}</b><span>${t('breath.d')} · ${t('have')} ${hp}</span></span>`;
@@ -62,6 +78,8 @@ export function cardHtml(c, hp) {
   return `<span class="ic">${icon(c.way)}${pips(c.step)}</span><span class="tx"><small>${top}</small><b>${cardName(c.way, c.slot)}</b><span>${ruleText(c.way, c.slot, c.step)}</span>${swap}${link}</span>`;
 }
 // what she has: four places in the order of SLOTS; the way's icon in its colour with the pips of the step, an empty place is a pale icon of the place
+// the badge of a link that has just come on: both ways' icons and the name
+export const linkBadge = (l) => `<small>${t('link.on')}</small><span class="r">${wayIcon(LINKS[l][0])}<b>${t('l.' + l)}</b>${wayIcon(LINKS[l][1])}</span>`;
 export const ownHtml = (g) => SLOTS.map((s) => {
   const o = g.own[s];
   return o ? `<span class="own${o.step === 3 ? ' evo' : ''}" style="color:${TINT[o.way]}">${icon(o.way)}${pips(o.step)}</span>` : `<span class="own none">${slotIcon(s)}${pips(0)}</span>`;
@@ -74,6 +92,6 @@ export function pauseHtml(g) {
     return `<li><span class="sl" style="color:${TINT[o.way]}">${icon(o.way)}</span><span class="tx"><small style="color:${TINT[o.way]}">${wayName(o.way)} · ${t('s.' + s)}${pips(o.step)}</small><b>${cardName(o.way, s)}</b><span>${ruleText(o.way, s, o.step)}</span></span></li>`;
   });
   const have = new Set(SLOTS.filter((s) => g.own[s]).map((s) => g.own[s].way));
-  for (const l of Object.keys(LINKS)) if (LINKS[l].every((w) => have.has(w))) lines.push(`<li class="lk"><span class="sl">${LINKS[l].map(wayIcon).join('')}</span><span class="tx"><small>${t('link')}</small><b>${t('l.' + l)}</b><span>${t(`l.${l}.d`)}</span></span></li>`);
+  for (const l of Object.keys(LINKS)) if (LINKS[l].every((w) => have.has(w))) lines.push(`<li class="lk"><span class="sl">${LINKS[l].map(wayIcon).join('')}</span><span class="tx"><small>${t('link')}</small><b>${t('l.' + l)}</b><span>${linkText(l)}</span></span></li>`);
   return lines.join('');
 }

@@ -1,12 +1,11 @@
 // The picture of the fight: one unbroken world seen through a camera that follows the hero upwards, drawn from sprites (public/art);
 // the warnings of attacks are drawn last, on top of everything, so that nothing hides them. Only what is in view is drawn.
-import { W, RULES, POWER, SECTOR, dashEnd, gateRow, targets } from './sim.js';
-import { TINT, icon } from './cards.js';
+import { W, RULES, POWER, SECTOR, dashEnd, gateRow, targets, has } from './sim.js';
+import { TINT, HOW, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
 const TAU = Math.PI * 2, C = { me: '#f2ead8', gold: '#ffc857', bad: '#ff5a4a', dust: '#e9d9a0', stone: '#c9c2ae', own: '#9fe8ff' };   // own: what the hero's push does, never the red of the creatures
-const ICE = '#d4f3ff', FIRE = '#ff8a3c', BOOM = '#ffb04a';
-const HOW = { shot: '#fff', volley: C.gold, spark: TINT.storm, ice: ICE, burn: FIRE, boom: BOOM, exec: TINT.hunt, gin: TINT.trap, wolf: TINT.pack, fly: TINT.pack, push: C.own };
+const ICE = '#d4f3ff', FIRE = '#ff8a3c', BOOM = '#ffb04a', ECHO = TINT.echo, BLOOD = TINT.blood, STORM = TINT.storm;
 const CRUMB = ['#8d877a', '#6f6a60', '#b5ad9b', '#5a564e'];   // stone chips of the golem
 const hash = (x, y) => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
 const disc = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
@@ -72,7 +71,7 @@ function shadow(x, y, rx, ry) { G.drawImage(shadowImg(), x - rx, y - ry, rx * 2,
 // ---------- what happens on the screen: effects ----------
 export const fx = [];
 const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1, jaws: 1 };   // what lies on the floor, under the figures
-let cur = null, hurtAt = -9, flashAt = -9, lastSnare = null;
+let cur = null, hurtAt = -9, flashAt = -9, lastSnare = null, lastDead = null, BK = 0;   // BK: how red the bolts are (blood: the fewer hearts, the redder)
 const add = (o) => { if (fx.length < 260) fx.push({ t: 0, ...o }); };
 const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem' };
 const HEIGHT_OF = { crab: 1.5, ray: 1.35, clam: 1.5, boss: 3.1 };
@@ -84,20 +83,28 @@ export function effect(e) {
     if (gol) dots(e.x, e.y, 6, CRUMB[0], CRUMB); else dots(e.x, e.y, 2, HOW[e.how] || '#fff');
   }
   if (e.k === 'dead') {
+    lastDead = { x: e.x, y: e.y, at: performance.now() };
     const boss = e.kind === 'boss';
     add({ k: 'corpse', n: SPRITE_OF[e.kind], x: e.x, foot: e.y + e.r * 0.7, h: HEIGHT_OF[e.kind], flip: !boss && !!cur && cur.me.x < e.x, life: boss ? 0.6 : 0.4 });
     if (boss) dots(e.x, e.y, 40, CRUMB[0], CRUMB); else dots(e.x, e.y, 12, C.dust);
     add({ k: 'ring', x: e.x, y: e.y, r: e.r * 2.2, c: '#fff4c8', life: 0.35 });
   }
-  if (e.k === 'zap') add({ k: 'zap', ax: e.ax, ay: e.ay, x: e.x, y: e.y, j: [0.3, 0.6].map(() => (Math.random() - 0.5) * 0.9), life: 0.2 });
+  if (e.k === 'zap') {   // from the hero herself (the wrath link, the push) it is thick and red-edged
+    const own = !!cur && e.ax === cur.me.x && e.ay === cur.me.y;
+    add({ k: 'zap', ax: e.ax, ay: e.ay - (own ? 0.9 : 0.4), x: e.x, y: e.y - 0.5, own, j: [0.3, 0.6].map(() => (Math.random() - 0.5) * 0.9), life: own ? 0.3 : 0.2 });
+    add({ k: 'ring', x: e.x, y: e.y, r: 0.8, c: STORM, life: 0.2 }); dots(e.x, e.y - 0.4, 3, '#fff');
+  }
   if (e.k === 'blast') {   // a flash, a ring, sparks: a bomb is the loudest thing on the field
     const c = HOW[e.how] || BOOM;
     add({ k: 'blast', x: e.x, y: e.y, r: e.r, c, life: 0.34 }); add({ k: 'blast', x: e.x, y: e.y, r: e.r * 0.55, c: '#fff4c8', life: 0.2 });
     add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.15, c, life: 0.32 }); dots(e.x, e.y, 8, c); dots(e.x, e.y, 4, '#fff');
+    if (e.how === 'fire') dots(e.x, e.y - 0.2, 10, '#ffd45a');
     for (let i = 0; i < 4; i++) add({ k: 'dust', x: e.x + (Math.random() - 0.5) * e.r, y: e.y + (Math.random() - 0.5) * e.r * 0.6, vx: (Math.random() - 0.5) * 1.5, r: 0.35, life: 0.5 });
   }
   if (e.k === 'mark') { add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: TINT.hunt, life: 0.3 }); add({ k: 'spark', x: e.x, y: e.y - 1, c: TINT.hunt, r: 0.8, life: 0.25 }); dots(e.x, e.y - 0.6, 6, TINT.hunt); }
-  if (e.k === 'exec') {   // a short stroke across and a big flash
+  if (e.k === 'exec' && cur && cur.how === 'cut') {   // finished on the run: a short red stroke
+    add({ k: 'slash', c: BLOOD, x: e.x, y: e.y - 0.5, life: 0.22 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: BLOOD, life: 0.25 }); dots(e.x, e.y - 0.4, 8, BLOOD);
+  } else if (e.k === 'exec') {   // a short stroke across and a big flash
     add({ k: 'slash', x: e.x, y: e.y - 0.5, life: 0.28 }); add({ k: 'blast', x: e.x, y: e.y, r: 1.8, c: TINT.hunt, life: 0.32 }); add({ k: 'blast', x: e.x, y: e.y, r: 0.9, c: '#fff', life: 0.18 });
     add({ k: 'ring', x: e.x, y: e.y, r: 2.1, c: '#fff', life: 0.3 }); add({ k: 'star', x: e.x, y: e.y - 0.5, r: 1.4, life: 0.25 }); dots(e.x, e.y - 0.4, 16, TINT.hunt); dots(e.x, e.y - 0.4, 6, '#fff');
   }
@@ -107,7 +114,7 @@ export function effect(e) {
   if (e.k === 'ginset') { add({ k: 'ring', x: e.x, y: e.y, r: 0.8, c: TINT.trap, life: 0.3 }); dust(e.x, e.y, 0.25); }
   if (e.k === 'ginsnap') { add({ k: 'jaws', x: e.x, y: e.y, life: 0.3 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.4, c: TINT.trap, life: 0.3 }); dots(e.x, e.y - 0.2, 10, TINT.trap); dots(e.x, e.y - 0.2, 4, '#e4ffd8'); }
   if (e.k === 'snarearm' && lastSnare) for (const [x, y] of [[lastSnare.ax, lastSnare.ay], [lastSnare.bx, lastSnare.by]]) { add({ k: 'ring', x, y, r: 0.9, c: '#c8a2ff', life: 0.3 }); dots(x, y, 4, '#e6d6ff'); }
-  if (e.k === 'freeze') add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.7, c: ICE, life: 0.3 });
+  if (e.k === 'freeze') { add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.7, c: ICE, life: 0.3 }); dots(e.x, e.y - 0.4, 6, ICE); add({ k: 'spark', x: e.x, y: e.y - 0.7, c: ICE, r: 0.7, life: 0.25 }); }
   if (e.k === 'release') add({ k: 'blast', x: e.x, y: e.y, r: 1.2, c: C.gold, life: 0.25 });
   if (e.k === 'bounce') dots(e.x, e.y, 2, C.gold);
   if (e.k === 'ramhit') dots(e.x, e.y, 8, CRUMB[0], CRUMB);
@@ -123,7 +130,8 @@ export function effect(e) {
   }
   if (e.k === 'wake') add({ k: 'bang', ids: e.ids, life: 0.9 });
   if (e.k === 'heal') { add({ k: 'ring', x: cur ? cur.me.x : 0, y: cur ? cur.me.y : 0, r: 1.1, c: '#ff7a5c', life: 0.4 }); add({ k: 'num', x: cur ? cur.me.x : 0, y: cur ? cur.me.y - 1.6 : 0, s: '+' + e.n, big: true, c: '#ff7a5c', life: 0.8 }); }
-  if (e.k === 'act') {   // the push: a ring spreading to its reach, dust thrown off it
+  if (e.k === 'act' && e.copy) { add({ k: 'push', copy: true, x: e.x, y: e.y, r: e.r, life: 0.42 }); dots(e.x, e.y, 8, ECHO); }   // the echo of the push: thin and violet
+  else if (e.k === 'act') {   // the push: a ring spreading to its reach, dust thrown off it
     add({ k: 'push', x: e.x, y: e.y, r: e.r, life: 0.42 });
     for (let i = 0; i < 18; i++) { const a = i * TAU / 18 + Math.random() * 0.2; add({ k: 'dot', x: e.x + Math.cos(a) * 0.6, y: e.y + 0.3 + Math.sin(a) * 0.6, vx: Math.cos(a) * 7, vy: Math.sin(a) * 7, c: i % 3 ? C.dust : '#fff', r: 0.07 + Math.random() * 0.08, life: 0.38 }); }
     for (let i = 0; i < 6; i++) { const a = i * TAU / 6; add({ k: 'dust', x: e.x + Math.cos(a) * 1.6, y: e.y + 0.3 + Math.sin(a) * 1.2, vx: Math.cos(a) * 1.5, r: 0.4, life: 0.5 }); }
@@ -145,6 +153,15 @@ export function effect(e) {
     flashAt = NOW; const m = cur.me, a = Math.atan2(m.dy, m.dx);
     add({ k: 'fan', x: m.x + m.dx * 0.5, y: m.y + m.dy * 0.5 - 0.15, a, life: 0.2 });
     add({ k: 'blast', x: m.x + m.dx * 0.8, y: m.y + m.dy * 0.8 - 0.15, r: 0.7, c: '#ffd9a0', life: 0.16 }); dots(m.x + m.dx * 0.9, m.y + m.dy * 0.9, 6, '#ffb070');
+  }
+  if (e.k === 'twin') { add({ k: 'ring', x: e.x, y: e.y, r: 1.3, c: ECHO, life: 0.4 }); add({ k: 'spark', x: e.x, y: e.y - 1, c: ECHO, r: 0.9, life: 0.3 }); dots(e.x, e.y - 0.5, 10, ECHO); }
+  if (e.k === 'echo') { add({ k: 'ring', x: e.x, y: e.y, r: 2, c: ECHO, life: 0.45 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#e6dcff', life: 0.3 }); add({ k: 'blast', x: e.x, y: e.y, r: 1, c: ECHO, life: 0.25 }); dots(e.x, e.y, 8, ECHO); }
+  if (e.k === 'overkill') { add({ k: 'blast', x: e.x, y: e.y - 0.6, r: 2.8, c: BLOOD, life: 0.4 }); add({ k: 'ring', x: e.x, y: e.y, r: 3.2, c: BLOOD, life: 0.4 }); add({ k: 'star', x: e.x, y: e.y - 0.9, r: 1.3, life: 0.25 }); dots(e.x, e.y - 0.6, 18, BLOOD); }
+  if (e.k === 'give') { add({ k: 'heartfly', x: e.x, y: e.y - 1.3, life: 0.9 }); add({ k: 'ring', x: e.x, y: e.y, r: 0.9, c: BLOOD, life: 0.3 }); dots(e.x, e.y - 1, 6, BLOOD); }
+  if (e.k === 'heal' && cur && lastDead && performance.now() - lastDead.at < 150) add({ k: 'heartto', x: lastDead.x, y: lastDead.y - 0.8, life: 0.6 });   // a heart that a kill gives back flies from the dead to her
+  if (e.k === 'iceboom') {
+    add({ k: 'ring', x: e.x, y: e.y, r: 2, c: ICE, life: 0.35 }); dots(e.x, e.y - 0.4, 14, ICE);
+    for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + Math.random() * 0.5, v = 3 + Math.random() * 3; add({ k: 'shard', x: e.x, y: e.y - 0.4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 0.22 + Math.random() * 0.16, a, life: 0.5 }); }
   }
   if (e.k === 'seal') for (let i = 0; i < 12; i++) dots(0.4 + i * 0.84, e.y, 1, CRUMB[0], CRUMB);
 }
@@ -369,9 +386,15 @@ function reticle(g, x, y, left) {   // the hunt's mark over an enemy: a sight th
   g.restore();
 }
 
-function drawSnare(g, n) {   // a thread from a to b: dim and stretching for half a second, then bright; it blinks before it ends
+function drawSnare(g, n, copy) {   // copy: the echo's second ray, thinner and dashed   // a thread from a to b: dim and stretching for half a second, then bright; it blinks before it ends
   const k = Math.min(1, n.t / 0.5), on = n.t >= 0.5, left = POWER.snareLife - n.t;
   if (on && left < 1 && Math.floor(left * 9) % 2) return;
+  if (copy) {
+    const ex = n.ax + (n.bx - n.ax) * Math.min(1, n.t / 0.5), ey = n.ay + (n.by - n.ay) * Math.min(1, n.t / 0.5);
+    g.save(); g.lineCap = 'round'; g.globalAlpha = on ? 0.8 : 0.45; g.strokeStyle = '#1c1030'; g.lineWidth = 0.24; g.beginPath(); g.moveTo(n.ax, n.ay); g.lineTo(ex, ey); g.stroke();
+    g.strokeStyle = ECHO; g.lineWidth = 0.13; g.setLineDash([0.35, 0.2]); g.lineDashOffset = -NOW * 2; g.stroke(); g.setLineDash([]); g.fillStyle = ECHO; disc(g, n.ax, n.ay, 0.15); g.fill(); disc(g, n.bx, n.by, 0.15); g.fill(); g.restore();
+    return;
+  }
   const ex = n.ax + (n.bx - n.ax) * k, ey = n.ay + (n.by - n.ay) * k;
   g.save(); g.lineCap = 'round';
   g.globalAlpha = on ? 0.5 : 0.25; g.strokeStyle = '#2a1050'; g.lineWidth = on ? 0.3 : 0.2; g.beginPath(); g.moveTo(n.ax, n.ay); g.lineTo(ex, ey); g.stroke();   // a dark edge, so the thread reads on grass
@@ -382,6 +405,15 @@ function drawSnare(g, n) {   // a thread from a to b: dim and stretching for hal
   g.globalAlpha = on ? 1 : 0.5; g.fillStyle = '#c8a2ff'; disc(g, n.ax, n.ay, 0.2); g.fill(); disc(g, n.bx, n.by, 0.2); g.fill();
   g.fillStyle = '#fff'; g.globalAlpha = on ? 0.9 : 0.4; disc(g, n.ax, n.ay, 0.09); g.fill(); disc(g, n.bx, n.by, 0.09); g.fill();
   g.restore();
+}
+function drawTwin(g, w) {   // the echo's double: her silhouette in the echo's colour, standing; it flickers before it goes
+  const left = w.life - w.t;
+  if (left < 1.2 && Math.floor(left * 10) % 2) return;
+  const foot = w.y + 0.38, h = 1.8;
+  shadow(w.x, foot - 0.02, 0.6, 0.22);
+  g.globalAlpha = 0.5 + 0.12 * Math.sin(NOW * 6 + w.id); g.strokeStyle = ECHO; g.lineWidth = 0.07; g.beginPath(); g.ellipse(w.x, foot, 0.8 + 0.08 * Math.sin(NOW * 5), 0.3, 0, 0, TAU); g.stroke();
+  if (ready('hero-front')) { const ww = h * DIM['hero-front'][0] / DIM['hero-front'][1]; g.globalAlpha = 0.62 + 0.14 * Math.sin(NOW * 9 + w.id); g.drawImage(tinted('hero-front', ECHO), w.x - ww / 2, foot - h, ww, h); }
+  g.globalAlpha = 1;
 }
 function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they leave the crossbow forward and never lie over the face; a big one is larger with a golden trail
   const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
@@ -404,11 +436,17 @@ function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they le
     g.fillStyle = '#ff9a3c'; for (let i = 0; i < 3; i++) { const q = 0.6 + i * 0.7 + (NOW * 9 + i) % 0.5; disc(g, b.x - ux * q + uy * Math.sin(NOW * 30 + i * 2) * 0.12, b.y - uy * q - ux * Math.sin(NOW * 30 + i * 2) * 0.12, 0.09); g.fill(); }
   } else if (b.how === 'boom') { len = 0.75; tl = 1.5; tw = 0.14; col = 'rgba(255,176,74,.6)'; tint = BOOM; }   // a shard of a bomb
   else if (b.straight) { len = 0.95; tl = 1.5; tw = 0.2; col = 'rgba(255,154,90,.6)'; }
-  if (trail) { g.strokeStyle = col; g.lineWidth = tw; g.beginPath(); g.moveTo(b.x - ux * tl, b.y - uy * tl); g.lineTo(b.x, b.y); g.stroke(); }
+  if (trail || BK > 0.25) { g.strokeStyle = BK > 0.25 && !b.shuttle && !b.pierce ? `rgba(255,77,109,${0.25 + 0.4 * BK})` : col; g.lineWidth = tw; g.beginPath(); g.moveTo(b.x - ux * tl, b.y - uy * tl); g.lineTo(b.x, b.y); g.stroke(); }
+  if (b.copy) {   // a copy of the echo: violet and see-through, no trail
+    if (ready('bolt')) { const hh = len * DIM.bolt[1] / DIM.bolt[0]; g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.globalAlpha = 0.55; g.drawImage(tinted('bolt', ECHO), -len, -hh / 2, len, hh); g.restore(); }
+    return;
+  }
+  if (BK > 0.25 && trail) { col = `rgba(255,77,109,${0.25 + 0.4 * BK})`; }
   const hh = len * DIM.bolt[1] / DIM.bolt[0];
   if (ready('bolt')) {
     g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.drawImage(IMG.bolt, -len, -hh / 2, len, hh);
     if (tint) { g.globalAlpha = 0.55; g.drawImage(tinted('bolt', tint), -len, -hh / 2, len, hh); }
+    if (BK > 0) { g.globalAlpha = 0.2 + 0.6 * BK; g.drawImage(tinted('bolt', BLOOD), -len, -hh / 2, len, hh); }
     g.restore();
   }
 }
@@ -438,6 +476,11 @@ function drawHero(g, m, dt) {
   if (m.charge > 0.02) {   // the charge: a ring that closes, bright when a volley is ready
     g.strokeStyle = m.charge >= RULES.chargeMin ? C.gold : 'rgba(255,200,87,.5)'; g.lineWidth = m.charge >= 1 ? 0.17 : m.close && moving ? 0.14 : 0.09;
     g.beginPath(); g.arc(m.x, cy, 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * m.charge); g.stroke();
+  }
+  if (m.over > 0.02) {   // blood: the second charge, a red arc over the gold ring; ripe when it is closed
+    g.lineCap = 'round'; g.strokeStyle = 'rgba(40,0,12,.55)'; g.lineWidth = 0.3; g.beginPath(); g.arc(m.x, cy, 1.4, -Math.PI / 2, -Math.PI / 2 + TAU * m.over); g.stroke();
+    g.strokeStyle = BLOOD; g.lineWidth = m.over >= 1 ? 0.2 : 0.14; g.stroke();
+    if (m.over >= 1) { g.globalAlpha = 0.14 + 0.1 * Math.sin(NOW * 14); g.fillStyle = BLOOD; disc(g, m.x, cy, 1.3); g.fill(); g.globalAlpha = 1; }
   }
   const hot = S.bow === 'spool' ? Math.min(1, (m.spool || 0) / POWER.spoolMax) : 0;
   if (hot > 0.02) {   // the crossbow heats up the more it shoots: a glow at its mouth, steam when it is nearly red
@@ -485,8 +528,15 @@ function drawFoe(g, f, dt) {
     for (let i = 0; i < 2; i++) { const k = (NOW / 1.6 + i / 2 + f.id * 0.37) % 1; g.globalAlpha = Math.sin(k * Math.PI); g.font = `800 ${0.4 + i * 0.2}px system-ui, sans-serif`; g.fillText('z', f.x + r * 0.5 + k * 0.5, foot - H - k * 0.9); }
     g.globalAlpha = 1;
   }
-  if (f.ice > 0) { g.globalAlpha = 0.35; g.fillStyle = ICE; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * TAU / 6) * r * 1.35, foot - 0.1 + Math.sin(i * TAU / 6) * r * 0.55); g.closePath(); g.fill(); g.globalAlpha = 1; }
-  else if (f.chill > 0) { g.fillStyle = ICE; for (let i = 0; i < Math.min(5, f.chill); i++) { disc(g, f.x - r + i * 0.2, foot + 0.12, 0.07); g.fill(); } }
+  if (f.ice > 0) {   // in ice: a pale floor and three crystals
+    g.globalAlpha = 0.4; g.fillStyle = ICE; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * TAU / 6) * r * 1.35, foot - 0.1 + Math.sin(i * TAU / 6) * r * 0.55); g.closePath(); g.fill();
+    g.globalAlpha = 0.75; g.strokeStyle = '#fff'; g.lineWidth = 0.04; g.beginPath();
+    for (const [dx, hh] of [[-0.7, 0.9], [0, 1.25], [0.7, 0.8]]) { const x = f.x + dx * r, b = foot - 0.05; g.moveTo(x - 0.16, b); g.lineTo(x, b - hh * r * 1.4); g.lineTo(x + 0.16, b); g.closePath(); }
+    g.fill(); g.stroke(); g.globalAlpha = 1;
+  } else if (f.chill > 0) {   // the chill grows: little ice diamonds over the head, as many as it takes
+    const sv = S.own.volley, need = sv && sv.way === 'storm' ? POWER.chillNeed[Math.min(2, sv.step) - 1] : 4;
+    for (let i = 0; i < need; i++) { const x = f.x + (i - (need - 1) / 2) * 0.24, y = foot - H - 0.5; g.fillStyle = i < f.chill ? ICE : 'rgba(212,243,255,.25)'; g.beginPath(); g.moveTo(x, y - 0.13); g.lineTo(x + 0.09, y); g.lineTo(x, y + 0.13); g.lineTo(x - 0.09, y); g.closePath(); g.fill(); }
+  }
   if (f.fire > 0) { g.fillStyle = FIRE; g.beginPath(); flameShape(f.x + Math.sin(S.t * 13 + f.id) * 0.2, foot - H * 0.55, 0.28, NOW * 12 + f.id); g.fill(); }
   if (f.mark > 0) reticle(g, f.x, foot - H - 0.8, f.mark);
   if (f.hp < f.max) {
@@ -506,23 +556,35 @@ export function draw(g, s, box, dt, stick) {
   if (!PICS.warm) { PICS.warm = 1; for (const id of Object.keys(TINT)) pic(id, TINT[id]); }
   G = g; S = s; DT = dt; NOW = performance.now() / 1000;
   follow(s, box, dt, false);
+  const bl = s.own.shot; BK = bl && bl.way === 'blood' ? Math.max(0, Math.min(1, (RULES.hearts - s.me.hp) / (RULES.hearts - 1))) : 0;
   const vh = box.h / box.k, y0 = cam.top - 3, y1 = cam.top + vh + 4, parts = s.parts, m = s.me;
   const seen = (y, r = 0) => y + r >= y0 && y - r <= y1;
   floor(g, s, box);
   g.save();
   g.translate(box.x, -cam.top * box.k); g.scale(box.k, box.k); g.lineCap = g.lineJoin = 'round';
   const end = floorEnd(s);
-  // the fire the hero leaves behind: tongues of flame on the floor, one path for all
+  // fire on the ground, one path for all: burning ground (scorch, traps) is a big flame on a scorch mark; the hero's own trail is only small embers, so the floor under the creatures stays clear
   if (s.puffs.length) {
-    g.fillStyle = FIRE; g.beginPath();
-    for (const p of s.puffs) { const k = 1 - p.t / p.life, r = p.r * (0.35 + 0.35 * k); for (let i = -1; i <= 1; i++) flameShape(p.x + i * p.r * 0.5, p.y + 0.3 + Math.abs(i) * 0.1, r, NOW * 11 + p.x * 3 + i * 2); }
-    g.globalAlpha = 0.9; g.fill();
-    g.fillStyle = '#ffd45a'; g.beginPath();
-    for (const p of s.puffs) { const k = 1 - p.t / p.life, r = p.r * (0.35 + 0.35 * k) * 0.55; for (let i = -1; i <= 1; i++) flameShape(p.x + i * p.r * 0.5, p.y + 0.3 + Math.abs(i) * 0.1, r, NOW * 11 + p.x * 3 + i * 2 + 1); }
-    g.fill(); g.globalAlpha = 1;
+    const lit = s.puffs.filter((p) => p.src !== 'run'), trail = s.puffs.filter((p) => p.src === 'run');
+    if (lit.length) {
+      g.fillStyle = 'rgba(30,10,0,.35)'; g.beginPath(); for (const p of lit) g.ellipse(p.x, p.y + 0.3, p.r * 1.1, p.r * 0.5, 0, 0, TAU), g.closePath(); g.fill();
+      for (const [col, sc, ph] of [[FIRE, 1, 0], ['#ffd45a', 0.55, 1]]) {
+        g.fillStyle = col; g.beginPath();
+        for (const p of lit) { const k = 1 - p.t / p.life, r = p.r * (0.35 + 0.35 * k) * sc; for (let i = -1; i <= 1; i++) flameShape(p.x + i * p.r * 0.5, p.y + 0.3 + Math.abs(i) * 0.1, r, NOW * 11 + p.x * 3 + i * 2 + ph); }
+        g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1;
+      }
+    }
+    if (trail.length) {
+      for (const [col, sc] of [['#ff7a2a', 1], ['#ffd45a', 0.5]]) {
+        g.fillStyle = col; g.beginPath();
+        for (const p of trail) { const k = 1 - p.t / p.life; flameShape(p.x, p.y + 0.3, p.r * (0.3 + 0.3 * k) * sc, NOW * 11 + p.x * 3); }
+        g.globalAlpha = 0.6; g.fill(); g.globalAlpha = 1;
+      }
+    }
   }
   for (const e of fx) if (GROUND[e.k]) paint(g, e, 0);
   if (s.snare) drawSnare(g, s.snare);
+  for (const r of s.echoRays) drawSnare(g, r, true);
   // everything that stands: a list ordered by the feet
   L.length = 0; pn = 0; FIG.length = 0; fn_ = 0;
   fig(m.x, m.y + 0.38, 1.1, 1.8);
@@ -548,6 +610,7 @@ export function draw(g, s, box, dt, stick) {
   for (const b of s.bombs) put(b.y + 0.3, drawBomb, b);
   for (const f of s.foes) if (seen(f.y, 3)) put(f.y + f.r * 0.7, drawFoe, f, dt);
   for (const o of s.pets) put(o.y + 0.5, drawPet, o);
+  for (const w of s.twins) put(w.y + 0.38, drawTwin, w);
   if (dt > 0 && m.moving && (hero.dust += dt) > 0.11) { hero.dust = 0; dust(m.x - m.dx * 0.2, m.y + 0.35, 0.16); }
   hero.aim = look(m, s);
   put(m.y + 0.38, drawHero, m, dt);
@@ -613,8 +676,15 @@ function paint(g, e, dt) {
   } else if (e.k === 'chest') { g.globalAlpha = 1 - k * k; spr(g, 'chest-open', e.x, e.y + 0.62 - k * 0.6, 1.5 * (1 + k * 0.3), { alpha: 1 - k * k }); }
   else if (e.k === 'zap') {
     const dx = e.x - e.ax, dy = e.y - e.ay;
-    for (const [c, w] of [[TINT.storm, 0.2], ['#fff', 0.07]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.6); g.beginPath(); g.moveTo(e.ax, e.ay); e.j.forEach((j, i) => { const q = (i + 1) / 3; g.lineTo(e.ax + dx * q - dy * j * 0.3, e.ay + dy * q + dx * j * 0.3); }); g.lineTo(e.x, e.y); g.stroke(); }
+    for (const [c, w] of e.own ? [[BLOOD, 0.5], [STORM, 0.26], ['#fff', 0.09]] : [[STORM, 0.2], ['#fff', 0.07]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.6); g.beginPath(); g.moveTo(e.ax, e.ay); e.j.forEach((j, i) => { const q = (i + 1) / 3; g.lineTo(e.ax + dx * q - dy * j * 0.3, e.ay + dy * q + dx * j * 0.3); }); g.lineTo(e.x, e.y); g.stroke(); }
   } else if (e.k === 'snap') { g.strokeStyle = '#fff'; g.lineWidth = 0.14; g.beginPath(); g.arc(e.x, e.y, SECTOR.r * 0.9, e.a - SECTOR.half, e.a + SECTOR.half); g.stroke(); }
+  else if (e.k === 'heartfly') { g.fillStyle = k < 0.45 ? BLOOD : '#8d8088'; g.globalAlpha = 1 - k * k; heart(g, e.x + Math.sin(k * 10) * 0.18, e.y - k * 1.5, 0.5 * (1 - k * 0.35)); }
+  else if (e.k === 'heartto') { const q = k * k * (3 - 2 * k), m = cur ? cur.me : e; g.globalAlpha = k < 0.85 ? 1 : (1 - k) / 0.15; g.fillStyle = '#ff7a8c'; heart(g, e.x + (m.x - e.x) * q, e.y + (m.y - 1.1 - e.y) * q - Math.sin(k * Math.PI) * 0.6, 0.4); }
+  else if (e.k === 'shard') { e.x += e.vx * dt; e.y += e.vy * dt; e.a += dt * 9; g.fillStyle = ICE; g.strokeStyle = '#fff'; g.lineWidth = 0.04; g.beginPath(); for (let i = 0; i < 3; i++) { const a = e.a + i * TAU / 3, q = i ? 0.45 : 1.4; g.lineTo(e.x + Math.cos(a) * e.r * q, e.y + Math.sin(a) * e.r * q); } g.closePath(); g.fill(); g.stroke(); }
+  else if (e.k === 'push' && e.copy) {   // the echo's ring: thin, violet, two lines
+    const q = 1 - (1 - k) * (1 - k); g.strokeStyle = ECHO; g.lineWidth = 0.13 * (1 - k) + 0.03; disc(g, e.x, e.y, e.r * q); g.stroke();
+    g.globalAlpha = (1 - k) * 0.5; g.lineWidth = 0.05; disc(g, e.x, e.y, e.r * q * 0.86); g.stroke();
+  }
   else if (e.k === 'push') {
     const q = 1 - (1 - k) * (1 - k);
     g.globalAlpha = (1 - k) * 0.4; g.fillStyle = C.own; disc(g, e.x, e.y, e.r * q); g.fill();
@@ -625,7 +695,7 @@ function paint(g, e, dt) {
   else if (e.k === 'slash') {   // a stroke from top left to bottom right, drawn quickly, then it fades
     const a = [e.x - 1.1, e.y - 0.9], d = [2.2, 1.5], head = Math.min(1, k * 4), tail = Math.max(0, (k - 0.2) * 1.25);
     g.lineCap = 'round'; g.globalAlpha = 1 - k;
-    for (const [c, w] of [[TINT.hunt, 0.55], ['#fff', 0.17]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.5); g.beginPath(); g.moveTo(a[0] + d[0] * tail, a[1] + d[1] * tail); g.lineTo(a[0] + d[0] * head, a[1] + d[1] * head); g.stroke(); }
+    for (const [c, w] of [[e.c || TINT.hunt, 0.55], ['#fff', 0.17]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.5); g.beginPath(); g.moveTo(a[0] + d[0] * tail, a[1] + d[1] * tail); g.lineTo(a[0] + d[0] * head, a[1] + d[1] * head); g.stroke(); }
   }
   else if (e.k === 'spark') {   // a four-point glint
     const r = e.r * (1 - k * 0.5); g.fillStyle = e.c; g.beginPath();
