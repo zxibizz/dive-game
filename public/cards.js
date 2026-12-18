@@ -20,7 +20,7 @@ export function cardHtml(c, hp) {
   if (c.id === 'breath') return `<span class="ic">${icon('breath')}</span><span class="tx"><b>${t('breath')}</b><span>${t('breath.d')} · ${t('have')} ${hp}</span></span>`;
   const evo = c.step === 3, name = evo ? t('f.' + c.form) : t('a.' + c.id), text = evo ? t(`f.${c.form}.d`) : t(`a.${c.id}.${c.step}`);
   const top = evo ? `${t('evolution')} · ${t('a.' + c.id)}` : c.step === 1 ? t('new') : t('stronger');
-  const link = !c.link ? '' : c.now ? `<em class="now">${t('link')}: ${t('l.' + c.link)} — ${t(`l.${c.link}.d`)}</em>` : `<em>${t('leads')} ${t('a.' + other(c.link, c.id))} → ${t('l.' + c.link)}</em>`;
+  const link = !c.link ? '' : c.now ? c.now.map((l) => `<em class="now">${t('link')}: ${t('l.' + l)} — ${t(`l.${l}.d`)}</em>`).join('') : `<em>${t('leads')} ${t('a.' + other(c.link, c.id))} → ${t('l.' + c.link)}</em>`;
   return `<span class="ic">${icon(c.id)}${pips(c.step)}</span><span class="tx"><small>${top}</small><b>${name}</b><span>${text}</span>${link}</span>`;
 }
 export const ownHtml = (g) => Object.entries(g.own).map(([id, n]) => `<span class="own${n === 3 ? ' evo' : ''}" style="color:${TINT[id]}">${icon(id)}${pips(n)}</span>`).join('');

@@ -189,9 +189,10 @@ function finish() {
   $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(names[k])} ${Math.round(v / sum * 100)}%`).join(', ')}`;
   show('end');
 }
-function pause() { if (mode === 'play' && !g.over) { mode = 'pause'; lift(); $('pause').hidden = false; } }
-on('btnPause', pause);
-on('btnResume', () => { mode = 'play'; $('pause').hidden = true; });
+let from = 'play';
+function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); $('pause').hidden = false; } }
+on('btnPause', pause); on('btnPickPause', pause);
+on('btnResume', () => { mode = from; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);
 on('btnPlay', start); on('btnAgain', start); on('btnEndAgain', start);
 const langs = langSheet({ beforeReload: () => save(SAVE_KEY, progress) });

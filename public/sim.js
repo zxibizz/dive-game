@@ -71,7 +71,7 @@ export function offer(g) {
   for (const c of cards) {   // the link this card closes now, or the one it leads to
     for (const [l, p] of Object.entries(LINKS)) if (p.includes(c.id) && c.step < 3) {
       const o = rank(g, p.find((x) => x !== c.id));
-      if (c.step === 2 && o >= 2) { c.link = l; c.now = true; } else if (!c.now && o > 0) c.link = l;
+      if (c.step === 2 && o >= 2) { c.link = l; c.now = [...(c.now || []), l]; } else if (!c.now && o > 0) c.link = l;
     }
   }
   return cards;
@@ -210,7 +210,7 @@ function powers(g, dt) {
   const m = g.me, P = POWER;
   g.rage = Math.max(0, g.rage - dt); g.mineT -= dt;
   for (const l of g.later) if ((l.t -= dt) <= 0) {
-    if (l.k === 'storm') for (const f of near(g, W / 2, H / 2, 99)) zap(g, f, P.storm, { x: f.x + (g.rnd() - 0.5) * 2, y: f.y - 5 });
+    if (l.k === 'storm') for (const f of near(g, W / 2, H / 2, 99)) zap(g, f, P.storm, { x: f.x + (g.rnd() - 0.5) * 2, y: Math.max(0, f.y - 5) });
   }
   g.later = g.later.filter((l) => l.t > 0);
   // the trail, and everything that burns: four times a second
@@ -373,7 +373,7 @@ function creature(g, f, dt) {
       if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
       return;
     }
-    if (f.wait <= 0) { f.drops = 3; wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }
+    if (f.wait <= 0) { f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }
     if (d > 2) walk(g, f, m.x, m.y, dt);
   }
 }
