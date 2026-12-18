@@ -158,7 +158,7 @@ const perf = perfStrip();
 function draw(dt) {
   const { ctx, W: w, H: h, dpr } = c;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#0f2730'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1f3b22'; ctx.fillRect(0, 0, w, h);
   if (g && mode !== 'home') {
     const s = finger.id !== null && mode === 'play' ? { x: finger.x * dpr, y: finger.y * dpr, dx: finger.dx, dy: finger.dy, r: 30 * dpr } : null;
     drawFight(ctx, g, box, mode === 'play' ? dt : 0, s);

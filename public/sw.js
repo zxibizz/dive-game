@@ -51,6 +51,7 @@ const ASSETS = [
   'art/spit.webp',
   'art/statue.webp',
   'art/stump.webp',
+  'art/title.webp',
   'art/tree.webp',
   'art/urn.webp',
   'art/wall.webp',

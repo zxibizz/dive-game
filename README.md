@@ -1,6 +1,6 @@
-# Dive (dive-game)
+# Deepwood (dive-game; the Russian name is Chasha)
 
-Run, stop, strike: a climb up through a dark maze, no ads, works offline. A prototype of the rules, drawn with plain
+Run, stop, strike: through forest, ruins and a fire dungeon, no ads, works offline. A prototype of the rules, drawn with plain
 shapes: one unbroken way up in ten parts, with sleeping groups of three kinds of creatures and a boss. A cleared part
 leaves a prize (a card or hearts), then the gate opens in two passages, each with a sign of what the next part gives.
 Running close to creatures charges a volley, stopping lets it go: six abilities, the third step of each is its evolution

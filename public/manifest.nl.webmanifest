@@ -1,14 +1,14 @@
 {
-  "name": "Dive",
-  "short_name": "Dive",
-  "description": "Run, stop, strike: a climb up through a dark maze with evolving abilities, no ads, works offline",
+  "name": "Deepwood",
+  "short_name": "Deepwood",
+  "description": "Run, stop, strike: forest, ruins and a fire dungeon, abilities that evolve, no ads, works offline",
   "lang": "nl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0f2730",
-  "theme_color": "#0f2730",
+  "background_color": "#1f3b22",
+  "theme_color": "#1f3b22",
   "icons": [
     {
       "src": "icons/icon-192.png",

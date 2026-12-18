@@ -1,15 +1,15 @@
-// The abilities on the screen: their colours and icons, the three cards, the row of what the diver has.
+// The abilities on the screen: their colours and icons, the three cards, the row of what the heroine has.
 import { t } from './kit/i18n.js';
 import { ABILITIES, LINKS } from './sim.js';
 
-export const TINT = { swarm: '#ffc857', spark: '#b9a2ff', cold: '#8fe3ff', trail: '#ffb27a', fish: '#7ef0b0', mines: '#f59ad6', breath: '#ff7a5c' };
+export const TINT = { swarm: '#ffc857', spark: '#b9a2ff', cold: '#d4f3ff', trail: '#ff8a3c', fish: '#57bdff', mines: '#ff6f61', breath: '#ff3d9a' };
 const ICON = {   // 24 × 24, drawn in the colour of the ability
-  swarm: '<path d="M12 2l2 7-2 3-2-3zM4 6l5 5-.5 3.300-3-1.500zM20 6l-5 5 .5 3.300 3-1.500zM12 14l1.600 4L12 22l-1.600-4z"/>',
+  swarm: '<path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z"/><path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z" transform="rotate(-32 12 22)"/><path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z" transform="rotate(32 12 22)"/><path d="M9 17h6l-1 5h-4z"/>',
   spark: '<path d="M14 1L5 13h5l-2 10 10-13h-5.500z"/>',
   cold: '<path d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M12 6l-2.500-2.500M12 6l2.500-2.500M12 18l-2.500 2.500M12 18l2.500 2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
-  trail: '<circle cx="5" cy="18" r="2.500"/><circle cx="10.500" cy="13.500" r="3.200"/><circle cx="17" cy="7.500" r="4.500"/>',
-  fish: '<path d="M2 7l5 3.500C9.500 7 13 6 16 7c3 1 5 3.500 6 5-1 1.500-3 4-6 5-3 1-6.500 0-9-3.500L2 17l1.500-5z"/>',
-  mines: '<circle cx="12" cy="13" r="6"/><path d="M12 7V3M6 13H2.500M22 13h-3.500M7.800 8.800L5.300 6.300M16.200 8.800l2.500-2.500M7.800 17.200l-2.500 2.500M16.200 17.200l2.500 2.500" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/>',
+  trail: '<path d="M12 1.500c.6 4 6.500 6.500 6.500 12.500a6.500 6.500 0 01-13 0c0-3 1.500-5 3-6.500.3 1.800 1 2.800 2 3.500C10 7.500 11.200 4.500 12 1.500zM12 21a2.800 2.800 0 002.800-2.800c0-1.800-1.800-2.800-2.800-4.700-1 1.900-2.800 2.900-2.800 4.700A2.800 2.800 0 0012 21z" fill-rule="evenodd"/>',
+  fish: '<ellipse cx="6" cy="8" rx="4.200" ry="2.600" transform="rotate(-35 6 8)"/><ellipse cx="18" cy="8" rx="4.200" ry="2.600" transform="rotate(35 18 8)"/><circle cx="12" cy="15" r="5.500"/><path d="M10.500 7.500L8.500 3M13.500 7.500L15.500 3" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/>',
+  mines: '<circle cx="11" cy="14" r="8"/><path d="M16.500 8.500C18 6 19.500 5.500 21 4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21.500 1.500v3M19.500 2.500l4 1M23.500 2l-4 2.500" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/>',
   breath: '<path d="M12 21C5 15.500 2.500 12 2.500 8.500A5 5 0 0112 6a5 5 0 019.500 2.500C21.500 12 19 15.500 12 21z"/>',
 };
 export const icon = (id) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICON[id]}</svg>`;

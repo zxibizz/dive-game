@@ -1,14 +1,14 @@
 {
-  "name": "Глубина",
-  "short_name": "Глубина",
-  "description": "Беги, замри, бей: подъём по тёмному лабиринту, способности эволюционируют, без рекламы, работает без интернета",
+  "name": "Чаща",
+  "short_name": "Чаща",
+  "description": "Беги, замри, бей: бег, остановка, залп — через лес, руины и огненное подземелье; способности эволюционируют, без рекламы, без интернета",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0f2730",
-  "theme_color": "#0f2730",
+  "background_color": "#1f3b22",
+  "theme_color": "#1f3b22",
   "icons": [
     {
       "src": "icons/icon-192.png",

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0f2730">
+<meta name="theme-color" content="#1f3b22">
 <meta name="description" content="">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Dive">
-<title>Dive</title>
+<meta name="apple-mobile-web-app-title" content="Deepwood">
+<title>Deepwood</title>
 <link rel="manifest" href="manifest.webmanifest">
 <script>if (navigator.standalone === true) document.documentElement.classList.add('pwa');   // before the first paint: see kit/shell.js</script>
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64">
@@ -18,34 +18,40 @@
 <link rel="stylesheet" href="kit/ui.css">
 <style>
   /* the game's colours and its own screens; the shell's rules are in kit/ui.css */
-  :root { --bg: #0f2730; }
+  :root { --bg: #1f3b22; }
   #home h1 { margin: 3vh 0 2vh; font-size: clamp(36px, 12vw, 72px); font-weight: 800; letter-spacing: -.02em; }
   #home { text-align: center; }
   #home .mid { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(440px, 100%); }
   #home .mid p { margin: 0; font-size: 16px; line-height: 1.4; opacity: .85; }
   #best { font-weight: 700; } #best:empty { display: none; }
   #book { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
-  .bk { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border-radius: 14px; background: rgba(255, 255, 255, .06); filter: grayscale(1); opacity: .45; }
-  .bk.got { filter: none; opacity: 1; background: rgba(255, 255, 255, .1); } .bk svg { width: 24px; height: 24px; } .bk small { color: #fff; font-size: 11px; line-height: 1.15; }
+  .bk { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border-radius: 14px; background: #2c4a2a; border: 3px solid #2a1a10; filter: grayscale(1); opacity: .5; }
+  .bk.got { filter: none; opacity: 1; background: #3a5f31; } .bk svg { width: 24px; height: 24px; } .bk small { color: #fff; font-size: 11px; line-height: 1.15; }
   #pick { padding-left: 14px; padding-right: 14px; }
   #pick .in { margin: auto; display: flex; flex-direction: column; gap: 10px; width: min(440px, 100%); }
   #pick h2 { margin: 0 0 2px; font-size: 22px; text-align: center; }
-  .pc { display: flex; gap: 14px; align-items: center; text-align: left; padding: 13px 15px; border-radius: 20px; background: #17343e; color: #fff; border: 2px solid var(--c); box-shadow: 0 5px 0 rgba(0, 0, 0, .35); }
-  .pc:active { transform: translateY(3px); } #pick.wait .pc { opacity: .6; } .pc.evo { background: linear-gradient(120deg, #24505b, #17343e 70%); border-width: 3px; }
+  .pc { display: flex; gap: 14px; align-items: center; text-align: left; padding: 13px 15px; border-radius: 20px; background: #2c4a2a; color: #fff; border: 3px solid var(--c); box-shadow: 0 0 0 3px #2a1a10, 0 7px 0 3px #2a1a10; margin-bottom: 7px; }
+  .pc:active { transform: translateY(3px); box-shadow: 0 0 0 3px #2a1a10, 0 4px 0 3px #2a1a10; } #pick.wait .pc { opacity: .6; } .pc.evo { background: linear-gradient(120deg, #3f6b34, #2c4a2a 70%); border-width: 4px; }
   .pc .ic { flex: none; display: grid; justify-items: center; gap: 6px; color: var(--c); } .pc .ic svg { width: 42px; height: 42px; }
   .pc .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .pc b { font-size: 19px; line-height: 1.15; } .pc .tx > span { font-size: 15px; line-height: 1.3; opacity: .9; }
-  .pc small { font-size: 12px; font-weight: 700; color: var(--c); } .pc em { font-style: normal; font-size: 13px; line-height: 1.25; color: #bcd3d8; margin-top: 3px; } .pc em.now { color: #ffe08a; font-weight: 700; }
+  .pc small { font-size: 12px; font-weight: 700; color: var(--c); } .pc em { font-style: normal; font-size: 13px; line-height: 1.25; color: #d6e8bd; margin-top: 3px; } .pc em.now { color: #ffe08a; font-weight: 700; }
   .pips { display: flex; gap: 3px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; } .pips i.on { opacity: 1; }
   #pick .low { display: flex; justify-content: space-between; align-items: center; min-height: 46px; gap: 10px; }
-  #btnReroll { padding: 11px 16px; border-radius: 14px; background: rgba(255, 255, 255, .14); color: #fff; font-weight: 700; font-size: 15px; } #btnReroll[hidden] { display: none; }
+  #btnReroll { padding: 11px 16px; border-radius: 14px; background: #2c4a2a; border: 3px solid #2a1a10; color: #fff; font-weight: 700; font-size: 15px; } #btnReroll[hidden] { display: none; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; } .own { display: grid; justify-items: center; gap: 3px; } .own svg { width: 24px; height: 24px; } .own.evo svg { filter: drop-shadow(0 0 5px currentColor); } .own .pips i { width: 4px; height: 4px; }
   #build { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 54px); justify-content: center; pointer-events: none; z-index: 2; } #build[hidden] { display: none; }
   #build .own { display: flex; align-items: center; } #build .own svg { width: 17px; height: 17px; }
-  #endB { justify-content: center; align-self: center; padding: 9px 16px; border-radius: 16px; background: #17343e; } #endB:empty { display: none; } #endD { margin: 0; font-size: 15px; opacity: .85; }
+  #endB { justify-content: center; align-self: center; padding: 9px 16px; border-radius: 16px; background: #2c4a2a; border: 3px solid #2a1a10; } #endB:empty { display: none; } #endD { margin: 0; font-size: 15px; opacity: .85; }
   #end h2 { margin: 0; font-size: 28px; } #end p { margin: 0; font-size: 17px; } #end .card { gap: 12px; }
   #hud { justify-content: space-between; }
-  #hearts { display: flex; gap: 5px; } #hearts i { width: 17px; height: 17px; border-radius: 50%; background: #ff7a5c; } #hearts i.no { background: rgba(255, 255, 255, .18); }
-  #where { display: flex; gap: 3px; align-items: center; } #where i { width: 8px; height: 12px; border-radius: 3px; background: rgba(255, 255, 255, .22); } #where i.done { background: #ffc857; } #where i.now { background: #fff; transform: scaleY(1.3); } #where i.boss { width: 12px; box-shadow: inset 0 0 0 2px #ff5a4a; } #where i.boss.done { background: #ff5a4a; }
+  #hearts { display: flex; gap: 4px; } #hearts i { width: 22px; height: 20px; background: #ff4f6d; filter: drop-shadow(0 2px 0 #2a1a10) drop-shadow(0 0 1px #2a1a10);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21C4 15 1 11.500 1 7.500A5.500 5.500 0 0112 5a5.500 5.500 0 0111 2.500C23 11.500 20 15 12 21z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21C4 15 1 11.500 1 7.500A5.500 5.500 0 0112 5a5.500 5.500 0 0111 2.500C23 11.500 20 15 12 21z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  #hearts i.no { background: rgba(255, 255, 255, .28); }
+  #title { display: block; width: min(300px, 70vw); height: auto; aspect-ratio: 3 / 2; margin: -2vh 0 -1vh; pointer-events: none; }
+  @media (max-height: 700px) { #title { width: 132px; margin: -1vh 0 -2vh; } #home h1 { margin: 1vh 0 1vh; } #home .mid { gap: 11px; } }
+  @media (max-height: 460px) { #title { display: none; } }
+  #where { display: flex; gap: 3px; align-items: center; } #where i { width: 8px; height: 12px; border-radius: 3px; background: rgba(255, 255, 255, .22); } #where i.done { background: #ffc857; box-shadow: 0 0 0 1px #2a1a10; } #where i.now { background: #fff; transform: scaleY(1.3); } #where i.boss { width: 12px; box-shadow: inset 0 0 0 2px #ff5a4a; } #where i.boss.done { background: #ff5a4a; }
 </style>
 </head>
 <body>
@@ -65,7 +71,8 @@
       <button class="ib solid" id="btnSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
     </span>
   </div>
-  <h1 data-t="app.name">Dive</h1>
+  <h1 data-t="app.name">Deepwood</h1>
+  <img id="title" src="art/title.webp" alt="" width="300" height="200" decoding="async">
   <div class="mid">
     <p data-t="how"></p>
     <button class="cta" id="btnPlay" data-t-aria="play"><svg><use href="#i-play"/></svg></button>
