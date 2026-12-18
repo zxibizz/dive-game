@@ -161,9 +161,13 @@ export function offer(g, want) {
   if (g.me.hp <= 3 && g.rnd() < 0.4 && cards.length >= N) cards.splice(1 + Math.floor(g.rnd() * (N - 1)), 0, { id: 'breath' });
   while (cards.length < N) cards.push({ id: 'breath' });
   cards.length = N;
-  if (g.room < 0 && tl(g, 'ripe')) for (const c of cards) if (c.way && c.step < 2) c.step = 2;   // the ripe: the first cards start at the second step
+  if (g.room < 0 && tl(g, 'ripe')) for (const c of cards) if (c.way && c.step < 2) c.step = 2;   // the ripe: the first cards start at the second step   // the ripe: the first cards start at the second step
   for (const c of cards) if (c.way) linkOf(g, c);
-  if (vw(g, 'narrow')) cards.splice(Math.floor(g.rnd() * cards.length), 1);   // narrow: one of the three is gone, whichever
+  if (vw(g, 'narrow')) {   // narrow: one of the three is gone, whichever (but not the card of a worn omen in the first deal, unless all three are)
+    const keep = (c) => g.room < 0 && c.way && tl(g, 'omen.' + c.way), free = cards.map((c, i) => i).filter((i) => !keep(cards[i]));
+    const from = free.length ? free : cards.map((c, i) => i);
+    cards.splice(from[Math.floor(g.rnd() * from.length)], 1);
+  }
   if (want === 'breath' && !cards.some((c) => c.id === 'breath')) cards[0] = { id: 'breath' };
   return cards;
 }
@@ -276,6 +280,7 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   g.me.spool = 0; g.me.sum = 0; g.me.dist = 0; g.me.over = 0; g.me.size = 0; g.me.brace = 0; g.me.cloak = 0;
   if (g.act) { g.actReady = true; g.actFill = 1; }
   if (tl(g, 'heart')) g.me.hp = g.max = RULES.hearts + POWER.heart;
+  if (vw(g, 'narrow')) g.rerolls = 0;   // narrow: no rerolls of the usual kind, only what `look` gives
   if (tl(g, 'look')) g.rerolls += POWER.look;
   g.part = build(g, at, sign);
   seal(g);

@@ -326,14 +326,28 @@ test('dry: half the hearts from the spring and the broth', () => {
   const spring = (vows) => { const g = arena({ vows }, [], 1); g.part.sign = { k: 'spring' }; g.part.cleared = false; g.me.hp = 1; g.clean = false; step(g, 0, 0, dt); g.me.hp = 1; g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt); return g.me.hp; };
   assert.equal(spring([]), 1 + RULES.spring); assert.equal(spring(['dry']), 2);
 });
-test('narrow: two cards instead of three', () => {
+test('narrow: two cards instead of three, no usual rerolls', () => {
   for (let s = 1; s <= 8; s++) {
-    const g = create(s, 0, null, { vows: ['narrow'] });
+    const g = create(s, 0, null, { vows: ['narrow'], talis: ['look'] });
     assert.equal(g.pick.length, 2); reroll(g); assert.equal(g.pick.length, 2);
     choose(g, 1); g.room = 1; assert.equal(offer(g).length, 2); assert.equal(offer(g, 'hunt').length, 2);
     g.me.hp = 2; assert.equal(offer(g).length, 2);
     assert.equal(create(s).pick.length, 3);
   }
+  assert.equal(create(1, 0, null, { vows: ['narrow'] }).rerolls, 0);
+  assert.equal(create(1, 0, null, { vows: ['narrow'], talis: ['look'] }).rerolls, POWER.look);
+  assert.equal(create(1, 0, null, { vows: ['fast'] }).rerolls, RULES.rerolls);
+  const g = create(1, 0, null, { vows: ['narrow'] }); const was = g.pick; reroll(g); assert.equal(g.pick, was);   // nothing to reroll with
+});
+test('narrow keeps the cards of the worn omens in the first deal', () => {
+  for (const w of WAYS) for (let s = 1; s <= 25; s++) {
+    const g = create(s, 0, null, { vows: ['narrow'], talis: ['omen.' + w] });
+    assert.equal(g.pick.length, 2); assert.ok(g.pick.some((c) => c.way === w), `${w} ${s}`);
+  }
+  const two = create(3, 0, null, { vows: ['narrow'], talis: ['omen.hunt', 'omen.echo'] });
+  assert.ok(two.pick.some((c) => c.way === 'hunt') && two.pick.some((c) => c.way === 'echo'));
+  const three = create(3, 0, null, { vows: ['narrow'], talis: ['omen.hunt', 'omen.echo', 'omen.storm'] });
+  assert.equal(three.pick.length, 2);   // three omens, two cards: one of them has to go
 });
 
 // ---------- all together ----------
