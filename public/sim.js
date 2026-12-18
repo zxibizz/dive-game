@@ -576,7 +576,7 @@ const CARDS = {   // way → place → events
       run(g, s, ev) {
         if (ev === 'stop') { g.pets = g.pets.filter((p) => p.src !== 'run'); return; }
         if (ev !== 'go') return;
-        while (g.pets.filter((p) => p.src === 'run').length < lv(POWER.runFlies, s)) summon(g, 'fly', 'run', g.me.x, g.me.y, Infinity);
+        while (g.pets.filter((p) => p.src === 'run').length < lv(POWER.runFlies, s) && summon(g, 'fly', 'run', g.me.x, g.me.y, Infinity));   // a refusal (the pets are at the cap) ends the loop; every step of the run asks again
       },
       bite(g, s, p) { if (s >= 3 && p.src === 'run') g.me.charge = Math.min(1, g.me.charge + POWER.runCharge); },
     },
