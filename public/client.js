@@ -1,5 +1,6 @@
-// The prototype: pick one of three ways to strike and fight the same four waves with it. The rules are in sim.js, the
-// picture in view.js. For checks: ?mode=salvo starts at once, ?bot=play|circle|stand plays by itself, ?seed=7.
+// The screens: home with the book of evolutions, the fight, the cards between the rooms, the end. The rules are in sim.js,
+// the picture in view.js, the cards in cards.js. For checks: ?go starts at once, ?bot=play|circle|stand plays by itself,
+// ?cards=focus or a list like ?cards=spark,storm picks the cards, ?seed=7.
 import './lang.js';   // first: it puts the words into the page
 import { VERSION } from './version.js';
 import { t } from './kit/i18n.js';
@@ -10,13 +11,14 @@ import { initUpdate, home as updateHome } from './kit/update.js';
 import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
-import { W, H, MODES, WAVES, RULES, create, step, bot } from './sim.js';
+import { W, H, ROOMS, RULES, create, step, choose, reroll, bot, picker } from './sim.js';
+import { TINT, cardHtml, ownHtml, bookHtml } from './cards.js';
 import { draw as drawFight, effect, fx } from './view.js';
 
 addIcons();
-const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.save';
+const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: {} });
+const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, seen: {} });
 const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
 const ask = new URLSearchParams(location.search);
@@ -24,12 +26,20 @@ const ask = new URLSearchParams(location.search);
 // ---------- sound: every attack being shown has a voice of its own ----------
 const panOf = (x) => ((x ?? W / 2) / W - 0.5) * 0.8;
 let run = 0, runT = 0;
+const last = {}, soft = (k, f) => { const now = performance.now(); if (now - (last[k] || 0) > 60) { last[k] = now; f(); } };   // many at once sound as one
 const SOUND = {
   shot: (e) => note(880 * vary(0.03), { type: 'triangle', vol: 0.08, dur: 0.12, to: 520, pan: panOf(e.x) }),
   volley: (e) => { run++; note(semi(520, Math.min(12, run * 2)), { type: 'triangle', vol: 0.13, dur: 0.16, lp: 3200, pan: panOf(e.x) }); },
   full: () => { note(784, { vol: 0.14, dur: 0.22 }); note(1175, { vol: 0.1, dur: 0.3, delay: 0.06 }); haptic(12); },
-  seam: (e) => { burst({ type: 'highpass', f0: 1800, f1: 5200, vol: e.n ? 0.3 : 0.12, dur: 0.14 }); for (let i = 0; i < Math.min(4, e.n); i++) note(semi(660, i * 4), { vol: 0.16, dur: 0.5, delay: i * 0.05 }); if (e.n) haptic(18); },
-  hit: (e) => { if (e.how !== 'seam') knock(0.28, { f: 420, pan: panOf(e.x) }); },
+  release: () => { knock(0.8, { f: 260 }); haptic(18); },
+  zap: (e) => soft('zap', () => burst({ type: 'highpass', f0: 2600, f1: 5200, vol: 0.12, dur: 0.07, pan: panOf(e.x) })),
+  freeze: (e) => soft('ice', () => { note(1568, { vol: 0.08, dur: 0.4, pan: panOf(e.x) }); note(2093, { vol: 0.05, dur: 0.5, delay: 0.04 }); }),
+  blast: (e) => soft('blast', () => { knock(0.8, { f: e.how === 'ice' ? 520 : 210, pan: panOf(e.x) }); burst({ f0: 900, f1: 200, vol: 0.2, dur: 0.22, pan: panOf(e.x) }); }),
+  bite: (e) => soft('bite', () => knock(0.35, { f: 640, pan: panOf(e.x) })),
+  ramhit: (e) => { knock(0.9, { f: 240, pan: panOf(e.x) }); haptic(10); },
+  mine: (e) => note(330, { vol: 0.06, dur: 0.15, to: 247, pan: panOf(e.x) }),
+  heal: () => [0, 7].forEach((n, i) => note(semi(659, n), { vol: 0.12, dur: 0.4, delay: i * 0.1 })),
+  hit: (e) => { if (e.how === 'shot' || e.how === 'volley') soft('hit', () => knock(0.28, { f: 420, pan: panOf(e.x) })); },
   dead: (e) => { knock(0.7, { f: 300, pan: panOf(e.x) }); note(392, { type: 'triangle', vol: 0.12, dur: 0.25, to: 196, pan: panOf(e.x) }); },
   wind: (e) => note(e.kind === 'crab' ? 330 : e.kind === 'ray' ? 247 : e.kind === 'boss' ? 208 : 294, { type: 'square', vol: 0.07, a: 0.05, dur: 0.35, lp: 1100, to: e.kind === 'ray' ? 494 : 0, pan: panOf(e.x) }),
   snap: (e) => knock(0.5, { f: 520, pan: panOf(e.x) }),
@@ -49,7 +59,7 @@ let c = null, box = { x: 0, y: 0, k: 1 };
 const quality = new Quality();
 function resize() {
   c = makeCanvas(document.body, c, { quality: quality.value, maxDpr: 3 });
-  const top = view.top + 62, room = view.h - top - view.insets.b - Math.max(96, view.h * 0.15);   // the finger's place is below the arena
+  const top = view.top + 76, room = view.h - top - view.insets.b - Math.max(96, view.h * 0.15);   // the finger's place is below the arena
   const k = Math.min((view.w - 12) / W, room / H);
   box = { x: ((view.w - k * W) / 2) * c.dpr, y: (top + Math.max(0, (room - k * H) * 0.35)) * c.dpr, k: k * c.dpr };
 }
@@ -84,27 +94,47 @@ function push() {
 }
 
 // ---------- the game ----------
-let mode = 'home', g = null, kind = 'salvo', hint = true, auto = null, left = 0, endT = 0, shown = '';
+let mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
 const STEP = 1 / 60;
-function start(k) {
-  kind = k; g = create(k, Number(ask.get('seed')) || (Math.random() * 1e9) | 0); auto = ask.has('bot') ? bot(ask.get('bot')) : null;
+const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
+function start() {
+  g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0);
+  auto = ask.has('bot') ? bot(ask.get('bot')) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
   fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
-  mode = 'play'; quality.reset();
-  for (const id of ['home', 'pause', 'end']) $(id).hidden = true;
-  $('hud').hidden = false;
+  quality.reset(); cards();
 }
+function cards() {
+  mode = 'pick'; lift(); hud();
+  $('pickT').textContent = g.room < 0 ? t('first') : t('choose');
+  $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${TINT[c.id]}">${cardHtml(c, g.me.hp)}</button>`).join('');
+  $('pickB').innerHTML = ownHtml(g);
+  $('btnReroll').hidden = !g.rerolls; $('btnReroll').textContent = `${t('reroll')} · ${g.rerolls}`;
+  $('pick').classList.add('wait'); waitT = 0.35;   // a finger still running must not take a card
+  show('pick', 'hud');
+}
+function take(i) {
+  const c = g.pick[i];
+  if (c.form && !auto && !progress.seen[c.form]) { progress.seen[c.form] = 1; save(SAVE_KEY, progress); }
+  for (const n of c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
+  haptic(c.step === 3 ? 30 : 12);
+  choose(g, i); mode = 'play'; shown = ''; prev = 0; show('hud', 'build');
+}
+$('cards').addEventListener('click', (e) => { const b = e.target.closest('.pc'); if (b && mode === 'pick' && waitT <= 0) take(Number(b.dataset.i)); });
+on('btnReroll', () => { if (mode === 'pick' && waitT <= 0) { reroll(g); cards(); } });
 function hud() {
-  const s = `${g.me.hp}|${g.wave}|${kind}`;
+  const s = `${g.me.hp}|${g.room}|${JSON.stringify(g.own)}`;
   if (s === shown) return;
   shown = s;
   $('hearts').innerHTML = Array.from({ length: RULES.hearts }, (_, i) => `<i${i < g.me.hp ? '' : ' class="no"'}></i>`).join('');
-  $('where').textContent = `${t('mode.' + kind)} · ${Math.max(1, g.wave + 1)}/${WAVES.length}`;
+  $('where').textContent = `${Math.max(1, g.room + 1)} / ${ROOMS.length}`;
+  $('build').innerHTML = ownHtml(g);
 }
 function update(dt) {
+  if (mode === 'pick') { if (waitT > 0 && (waitT -= dt) <= 0) $('pick').classList.remove('wait'); if (pickBy && waitT <= 0 && (endT += dt) > 0.5) { endT = 0; take(pickBy(g)); } return; }
   if (mode !== 'play') return;
   if (g.over) { if ((endT += dt) > 0.9) finish(); return; }
   left += dt;
-  while (left >= STEP && !g.over) {
+  while (left >= STEP && !g.over && !g.pick) {
     left -= STEP;
     const [x, y] = auto ? auto(g, STEP) : push();
     step(g, x, y, STEP);
@@ -113,6 +143,7 @@ function update(dt) {
   }
   if ((runT += dt) > 0.4 && !g.me.queue) { run = 0; runT = 0; }
   hud();
+  if (g.pick) { left = 0; cards(); }
 }
 const perf = perfStrip();
 function draw(dt) {
@@ -122,7 +153,7 @@ function draw(dt) {
   if (g && mode !== 'home') {
     const s = finger.id !== null && mode === 'play' ? { x: finger.x * dpr, y: finger.y * dpr, dx: finger.dx, dy: finger.dy, r: 30 * dpr } : null;
     drawFight(ctx, g, box, mode === 'play' ? dt : 0, s);
-    if (hint && mode === 'play') {
+    if (hint && mode === 'play' && g.room < 1) {
       ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = `600 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText(t('hint'), w / 2, box.y + box.k * H + 42 * dpr);
     }
@@ -141,33 +172,28 @@ loop((dt, now) => {
 
 // ---------- screens ----------
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-function list(id, skip = '') {
-  $(id).replaceChildren(...MODES.filter((k) => k !== skip).map((k) => {
-    const b = document.createElement('button'), n = document.createElement('b'), i = document.createElement('i'), d = document.createElement('span');
-    b.className = 'mode'; b.id = `${id}-${k}`; n.textContent = t('mode.' + k); d.textContent = t(`mode.${k}.d`); i.className = 'num'; i.textContent = progress.best[k] ? clock(progress.best[k]) : '';
-    b.append(n, i, d); b.addEventListener('click', () => start(k));
-    return b;
-  }));
-}
+const names = { shot: 'd.shot', volley: 'd.volley', spark: 'a.spark', ice: 'a.cold', burn: 'a.trail', steam: 'l.thermal', bite: 'a.fish', boom: 'a.mines' };
 function showHome() {
-  mode = 'home'; g = null;
-  for (const id of ['hud', 'pause', 'end']) $(id).hidden = true;
-  list('modes'); $('home').hidden = false;
+  mode = 'home'; g = null; show('home');
+  $('best').textContent = progress.wins ? `${t('wins')}: ${progress.wins}` : progress.best ? `${t('best')}: ${progress.best} / ${ROOMS.length}` : '';
+  $('book').innerHTML = bookHtml(progress.seen);
   updateHome();
 }
 function finish() {
-  const won = g.over === 'won';
+  const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1;
   mode = 'end'; lift();
-  if (won && !auto && !(progress.best[kind] <= g.t)) { progress.best[kind] = g.t; save(SAVE_KEY, progress); }
+  if (!auto) { progress.best = Math.max(progress.best, g.room + 1); if (won) progress.wins++; save(SAVE_KEY, progress); }
   $('endT').textContent = t(g.over);
-  $('endS').textContent = `${t('mode.' + kind)} · ${t('time')} ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
-  list('modes2', kind); $('hud').hidden = true; $('end').hidden = false;
+  $('endS').textContent = `${t('room')} ${g.room + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
+  $('endB').innerHTML = ownHtml(g);
+  $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(names[k])} ${Math.round(v / sum * 100)}%`).join(', ')}`;
+  show('end');
 }
 function pause() { if (mode === 'play' && !g.over) { mode = 'pause'; lift(); $('pause').hidden = false; } }
 on('btnPause', pause);
 on('btnResume', () => { mode = 'play'; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);
-on('btnAgain', () => start(kind)); on('btnEndAgain', () => start(kind));
+on('btnPlay', start); on('btnAgain', start); on('btnEndAgain', start);
 const langs = langSheet({ beforeReload: () => save(SAVE_KEY, progress) });
 const sets = settingsSheet(settings, { save: saveSettings });
 on('btnLang', () => langs.open());
@@ -178,4 +204,4 @@ initUpdate({ button: $('btnUpdate'), idle: () => mode === 'home' && !anySheetOpe
 versionLabel($('home'), VERSION);
 document.title = t('app.name');
 showHome();
-if (MODES.includes(ask.get('mode'))) start(ask.get('mode'));
+if (ask.has('go')) start();

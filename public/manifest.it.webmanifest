@@ -1,7 +1,7 @@
 {
   "name": "Dive",
   "short_name": "Dive",
-  "description": "Run, stop, strike: a short dive into a drowned city, no ads, works offline",
+  "description": "Run, stop, strike: a short dive into a drowned city with evolving abilities, no ads, works offline",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

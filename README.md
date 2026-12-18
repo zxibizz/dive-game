@@ -1,12 +1,15 @@
 # Dive (dive-game)
 
-Run, stop, strike: a short dive into a drowned city, no ads, works offline. A prototype: one arena, three kinds of
-creatures, a boss, and three ways to strike to choose from (`public/sim.js`; `node tools/bots.mjs` compares them).
+Run, stop, strike: a short dive into a drowned city, no ads, works offline. A prototype of the rules, drawn with plain
+shapes: a run of ten rooms, three kinds of creatures and a boss. Running close to creatures charges a volley, stopping
+lets it go. A card before every room: six abilities, the third step of each is its evolution into one of two forms, and
+six pairs make links. `node tools/bots.mjs 40 [players|forms|lazy]` plays it and shows the balance.
 
 ## Layout
 
 - `public/` — the game, served as it is (no build step):
-  - `client.js` — screens, input, drawing; `lang.js` and `lang/<code>.js` — the game's words in 13 languages;
+  - `sim.js` — the rules, the abilities and the check players, no DOM; `view.js` — the picture; `cards.js` — the cards;
+  - `client.js` — screens, input, sound; `lang.js` and `lang/<code>.js` — the game's words in 13 languages;
   - `version.js`, `sw.js` — the version and the offline cache (`tools/release.mjs` writes both);
   - `kit/` — the shell from [game-kit](https://github.com/zxibizz/game-kit): screen and canvas, sound, saving,
     updates, languages, settings. **Not edited here**: change it in game-kit and run `tools/kit-sync.mjs`.
