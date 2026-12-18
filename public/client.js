@@ -12,8 +12,8 @@ import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
-import { TINT, DMG_NAME, cardHtml, ownHtml, pauseHtml, linkBadge } from './cards.js';
-import { BOW_IDS, bowTile, bowName, bowText, bowIcon } from './bows.js';
+import { TINT, PART_TINT, DMG_NAME, cardHtml, partCardHtml, partsPauseHtml, partsChips, ownHtml, pauseHtml, linkBadge } from './cards.js';
+import { BOW_IDS, BOW_TINT, bowTile, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
 addIcons();
@@ -47,6 +47,9 @@ const SOUND = {
   ginset: (e) => soft('ginset', () => knock(0.3, { f: 520, pan: panOf(e.x) })),
   ginsnap: (e) => { knock(0.8, { f: 700, pan: panOf(e.x) }); note(240, { type: 'square', vol: 0.09, dur: 0.1, to: 120, lp: 1500, pan: panOf(e.x) }); haptic(10); },
   pet: (e) => soft('pet', () => (e.kind === 'wolf' ? note(190, { type: 'sawtooth', vol: 0.06, dur: 0.3, to: 340, lp: 700, pan: panOf(e.x) }) : note(1320, { vol: 0.04, dur: 0.14, to: 1760, pan: panOf(e.x) }))),
+  weight: (e) => soft('weight', () => { knock(0.45, { f: 150, pan: panOf(e.x) }); haptic(8); }),
+  sole: (e) => soft('sole', () => burst({ type: 'highpass', f0: 3000, f1: 6200, vol: 0.04, dur: 0.12, pan: panOf(e.x) })),
+  shard: (e) => soft('shard', () => { note(2349, { vol: 0.03, dur: 0.07, to: 1760, pan: panOf(e.x) }); note(2794, { vol: 0.022, dur: 0.06, delay: 0.035, to: 2093, pan: panOf(e.x) }); }),
   snarearm: () => note(880, { vol: 0.04, dur: 0.1 }),
   heal: () => [0, 7].forEach((n, i) => note(semi(659, n), { vol: 0.12, dur: 0.4, delay: i * 0.1 })),
   hit: (e) => { if (e.how === 'shot' || e.how === 'volley') soft('hit', () => knock(0.28, { f: 420, pan: panOf(e.x) })); },
@@ -139,8 +142,9 @@ function start() {
 }
 function cards() {
   mode = 'pick'; lift(); hud();
-  $('pickT').textContent = g.room < 0 ? t('first') : t('choose');
-  $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${TINT[c.way || c.id]}">${cardHtml(c, g.me.hp)}</button>`).join('');
+  const parts = g.pick.some((c) => c.part);   // the prize of the first boss: three parts of the crossbow
+  $('pickT').textContent = parts ? t('part2.title') : g.room < 0 ? t('first') : t('choose');
+  $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${c.part ? PART_TINT[c.part] : TINT[c.way || c.id]}">${c.part ? partCardHtml(c) : cardHtml(c, g.me.hp)}</button>`).join('');
   $('pickB').innerHTML = ownHtml(g);
   $('btnReroll').hidden = !g.rerolls; $('btnReroll').textContent = `${t('reroll')} · ${g.rerolls}`;
   $('pick').classList.add('wait'); waitT = 0.35;   // a finger still running must not take a card
@@ -148,7 +152,7 @@ function cards() {
 }
 function take(i) {
   const c = g.pick[i];
-  for (const n of c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
+  for (const n of c.part ? [0, 5, 9] : c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
   haptic(c.step === 3 ? 30 : 12);
   choose(g, i); mode = 'play'; shown = ''; prev = 0; show('hud', 'build');
   if (c.now && c.link) { const p = $('plaque'); p.innerHTML = linkBadge(c.link); p.hidden = false; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); }
@@ -214,12 +218,19 @@ function draw(dt) {
       ctx.save(); ctx.textAlign = 'center'; ctx.font = `800 ${19 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.fillStyle = '#9fe8ff';
       const y = (g.me.y - cam.top) * box.k - 2.6 * box.k; ctx.strokeText(t('act.hint'), w / 2, y); ctx.fillText(t('act.hint'), w / 2, y); ctx.restore();
     }
-    if (hint && mode === 'play' && g.part.i < 1) {
-      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `700 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center';
-      const words = t('hint').split(' '), lines = [''], max = Math.min(box.k * W, w) - 24 * dpr, lh = 20 * dpr;   // two lines if need be, and always above the push button
+    if (hint && mode === 'play' && g.part.i < 1) {   // on a dark plaque at the bottom, above the push button: never over the chest, the gate or the creatures
+      ctx.font = `700 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const words = t('hint').split(' '), lines = [''], max = Math.min(box.k * W, w) - 56 * dpr, lh = 20 * dpr;
       for (const x of words) { const l = lines.length - 1, tryIt = lines[l] ? lines[l] + ' ' + x : x; if (ctx.measureText(tryIt).width > max && lines[l]) lines.push(x); else lines[l] = tryIt; }
-      const br = btn.hidden ? null : btn.getBoundingClientRect(), y = Math.min((g.me.y - cam.top) * box.k + 3.4 * box.k, br ? br.top * dpr - 14 * dpr - (lines.length - 1) * lh : 1e9);
-      lines.forEach((l, i) => ctx.fillText(l, w / 2, y + i * lh));
+      if (lines.length === 2) {   // two lines of nearly the same length, not a long one and a word
+        let best = Infinity;
+        for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), z = words.slice(i).join(' '), m = Math.max(ctx.measureText(a).width, ctx.measureText(z).width); if (m < best && m <= max) { best = m; lines[0] = a; lines[1] = z; } }
+      }
+      const br = btn.hidden ? null : btn.getBoundingClientRect(), bottom = br ? br.top * dpr - 12 * dpr : h - 28 * dpr;
+      const bw = Math.min(w - 16 * dpr, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 28 * dpr), bh = lines.length * lh + 16 * dpr, bx = w / 2 - bw / 2, by = bottom - bh;
+      ctx.fillStyle = 'rgba(14,26,16,.78)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14 * dpr); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; lines.forEach((l, i) => ctx.fillText(l, w / 2, by + 8 * dpr + lh * (i + 0.5)));
+      ctx.textBaseline = 'alphabetic';
     }
   }
   if (perf) perf.draw(ctx, w, h, dpr, 'v' + VERSION);
@@ -258,12 +269,12 @@ function finish() {
   if (!checking) { progress.best = Math.max(progress.best, g.part.i + 1); if (won) progress.wins++; save(SAVE_KEY, progress); }
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
-  $('endB').innerHTML = ownHtml(g);
+  $('endB').innerHTML = partsChips(g, bowIcon, bowName, BOW_TINT[g.bow || '']) + ownHtml(g);
   $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(DMG_NAME[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
   show('end');
 }
 let from = 'play';
-function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; $('pauseB').innerHTML = pauseHtml(g); $('pause').hidden = false; } }
+function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; $('pauseB').innerHTML = partsPauseHtml(g, bowIcon, bowName, bowText, BOW_TINT[g.bow || '']) + pauseHtml(g); $('pause').hidden = false; } }
 on('btnPause', pause); on('btnPickPause', pause);
 on('btnResume', () => { mode = from; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);

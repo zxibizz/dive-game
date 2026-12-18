@@ -95,3 +95,35 @@ export function pauseHtml(g) {
   for (const l of Object.keys(LINKS)) if (LINKS[l].every((w) => have.has(w))) lines.push(`<li class="lk"><span class="sl">${LINKS[l].map(wayIcon).join('')}</span><span class="tx"><small>${t('link')}</small><b>${t('l.' + l)}</b><span>${linkText(l)}</span></span></li>`);
   return lines.join('');
 }
+
+// ---------- the second part of the crossbow: eight parts, a card and a line of the pause for each; the numbers are from POWER too ----------
+export const PART_TINT = { brace: '#f4c76a', double: '#ffb59a', weight: '#c9a37a', grip: '#a6e3b4', sole: '#d8f0ff', eye: '#fff3a8', shard: '#d9a066', crank: '#ff8fb0' };
+const PS = 'fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"';
+const PART_ICON = {
+  brace: `<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7" ${PS}/><circle cx="12" cy="12" r="10.500" ${PS} opacity=".5"/>`,   // a ring that grows outward
+  double: `<path d="M8 21V6M8 6l-3.500 3.500M8 6l3.500 3.500M16 21V10M16 10l-3.500 3.500M16 10l3.500 3.500" ${PS}/>`,   // two bolts one after the other
+  weight: `<path d="M7.500 9h9l3.500 11H4z"/><circle cx="12" cy="5.500" r="2.600" ${PS} stroke-width="1.800"/>`,   // a weight on a loop
+  grip: `<rect x="8.500" y="3" width="7" height="18" rx="3.500" ${PS}/><path d="M8.500 8.500h7M8.500 12h7M8.500 15.500h7" ${PS} stroke-width="1.400" opacity=".6"/>`,   // a handle
+  sole: `<ellipse cx="9" cy="14" rx="3.600" ry="6" transform="rotate(-8 9 14)"/><circle cx="8" cy="5" r="1.500"/><path d="M16.500 8h5M15.500 12.500h6M16.500 17h5" ${PS} stroke-width="1.600" opacity=".7"/>`,   // a light step
+  eye: `<path d="M1.500 12S6 5 12 5s10.500 7 10.500 7S18 19 12 19 1.500 12 1.500 12z" ${PS}/><circle cx="12" cy="12" r="3.600"/>`,
+  shard: '<path d="M12 1.500l2.800 9.500-2.800 3.500L9.200 11zM3.500 10l5.500 4.500-1 3.500-5.500-2.500zM20.500 10L15 14.500l1 3.500 5.500-2.500z"/>',   // three splinters
+  crank: `<circle cx="9.500" cy="14.500" r="6" ${PS}/><path d="M9.500 14.500L18.500 5.500" ${PS}/><circle cx="19" cy="5" r="2.400"/>`,
+};
+export const partIcon = (id) => svg(PART_ICON[id] || PART_ICON.eye);
+export const partName = (id) => t('p.' + id);
+const wideP = (x) => Math.round(x / W * 100);
+const PART_NUMS = {   // the numbers of a part line, in the order of {0} {1}
+  brace: () => [Math.round(P.braceMul * 100)], double: () => [Math.round(P.doubleMul * 100), P.doubleGap], weight: () => [wideP(P.weightR)],
+  grip: () => [P.gripNeed, P.actNeed], sole: () => [P.soleLen, P.soleGap], eye: () => [wideP(P.eyeR), Math.round((P.eyeMul - 1) * 100)],
+  shard: () => [P.shardN, P.shardDmg], crank: () => [P.crankMul],
+};
+export const partText = (id) => fill(t(`p.${id}.d`), (PART_NUMS[id] || (() => []))());
+export const partCardHtml = (c) => `<span class="ic">${partIcon(c.part)}</span><span class="tx"><small>${t('part2.title')}</small><b>${partName(c.part)}</b><span>${partText(c.part)}</span></span>`;
+// a line of the pause: the first part (the crossbow) and, once it is taken, the second
+export function partsPauseHtml(g, bowIcon, bowName, bowText, bowTint) {
+  const row = (color, ic, small, name, text) => `<li class="pt" style="--c:${color}"><span class="sl" style="color:${color}">${ic}</span><span class="tx"><small style="color:${color}">${small}</small><b>${name}</b><span>${text}</span></span></li>`;
+  const b = g.bow || '';
+  return row(bowTint, bowIcon(b), t('part1.title'), bowName(b), bowText(b)) + (g.part2 ? row(PART_TINT[g.part2], partIcon(g.part2), t('part2.title'), partName(g.part2), partText(g.part2)) : '');
+}
+// the two parts as two icons with names, for the end of a run
+export const partsChips = (g, bowIcon, bowName, bowTint) => `<span class="own pt" style="color:${bowTint}" title="${bowName(g.bow || '')}">${bowIcon(g.bow || '')}</span>` + (g.part2 ? `<span class="own pt" style="color:${PART_TINT[g.part2]}" title="${partName(g.part2)}">${partIcon(g.part2)}</span>` : '');

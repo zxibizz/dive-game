@@ -5,6 +5,7 @@ import { TINT, HOW, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
 const TAU = Math.PI * 2, C = { me: '#f2ead8', gold: '#ffc857', bad: '#ff5a4a', dust: '#e9d9a0', stone: '#c9c2ae', own: '#9fe8ff' };   // own: what the hero's push does, never the red of the creatures
+const PART_BROWN = '#c9a37a', PART_AMBER = '#e0a860', PART_PEACH = '#ffb59a';
 const ICE = '#d4f3ff', FIRE = '#ff8a3c', BOOM = '#ffb04a', ECHO = TINT.echo, BLOOD = TINT.blood, STORM = TINT.storm;
 const CRUMB = ['#8d877a', '#6f6a60', '#b5ad9b', '#5a564e'];   // stone chips of the golem
 const hash = (x, y) => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
@@ -70,7 +71,7 @@ function shadow(x, y, rx, ry) { G.drawImage(shadowImg(), x - rx, y - ry, rx * 2,
 
 // ---------- what happens on the screen: effects ----------
 export const fx = [];
-const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1, jaws: 1 };   // what lies on the floor, under the figures
+const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1, jaws: 1, wave: 1 };   // what lies on the floor, under the figures
 let cur = null, hurtAt = -9, flashAt = -9, lastSnare = null, lastDead = null, BK = 0;   // BK: how red the bolts are (blood: the fewer hearts, the redder)
 const add = (o) => { if (fx.length < 260) fx.push({ t: 0, ...o }); };
 const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem' };
@@ -155,7 +156,7 @@ export function effect(e) {
     add({ k: 'blast', x: m.x + m.dx * 0.8, y: m.y + m.dy * 0.8 - 0.15, r: 0.7, c: '#ffd9a0', life: 0.16 }); dots(m.x + m.dx * 0.9, m.y + m.dy * 0.9, 6, '#ffb070');
   }
   if (e.k === 'twin') { add({ k: 'ring', x: e.x, y: e.y, r: 1.3, c: ECHO, life: 0.4 }); add({ k: 'spark', x: e.x, y: e.y - 1, c: ECHO, r: 0.9, life: 0.3 }); dots(e.x, e.y - 0.5, 10, ECHO); }
-  if (e.k === 'echo') { add({ k: 'ring', x: e.x, y: e.y, r: 2, c: ECHO, life: 0.45 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#e6dcff', life: 0.3 }); add({ k: 'blast', x: e.x, y: e.y, r: 1, c: ECHO, life: 0.25 }); dots(e.x, e.y, 8, ECHO); }
+  if (e.k === 'echo') { const c = copyC(); add({ k: 'ring', x: e.x, y: e.y, r: 2, c, life: 0.45 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#fff6ee', life: 0.3 }); add({ k: 'blast', x: e.x, y: e.y, r: 1, c, life: 0.25 }); dots(e.x, e.y, 8, c); }
   if (e.k === 'overkill') { add({ k: 'blast', x: e.x, y: e.y - 0.6, r: 2.8, c: BLOOD, life: 0.4 }); add({ k: 'ring', x: e.x, y: e.y, r: 3.2, c: BLOOD, life: 0.4 }); add({ k: 'star', x: e.x, y: e.y - 0.9, r: 1.3, life: 0.25 }); dots(e.x, e.y - 0.6, 18, BLOOD); }
   if (e.k === 'give') { add({ k: 'heartfly', x: e.x, y: e.y - 1.3, life: 0.9 }); add({ k: 'ring', x: e.x, y: e.y, r: 0.9, c: BLOOD, life: 0.3 }); dots(e.x, e.y - 1, 6, BLOOD); }
   if (e.k === 'heal' && cur && lastDead && performance.now() - lastDead.at < 150) add({ k: 'heartto', x: lastDead.x, y: lastDead.y - 0.8, life: 0.6 });   // a heart that a kill gives back flies from the dead to her
@@ -163,6 +164,9 @@ export function effect(e) {
     add({ k: 'ring', x: e.x, y: e.y, r: 2, c: ICE, life: 0.35 }); dots(e.x, e.y - 0.4, 14, ICE);
     for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + Math.random() * 0.5, v = 3 + Math.random() * 3; add({ k: 'shard', x: e.x, y: e.y - 0.4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 0.22 + Math.random() * 0.16, a, life: 0.5 }); }
   }
+  if (e.k === 'weight') { add({ k: 'wave', x: e.x, y: e.y + 0.55, r: e.r, life: 0.32 }); dust(e.x - e.r * 0.6, e.y + 0.6, 0.2); dust(e.x + e.r * 0.6, e.y + 0.6, 0.2); dots(e.x, e.y + 0.5, 4, C.dust); }   // the counterweight: a short wave at her feet
+  if (e.k === 'sole') { for (const o of [-0.45, 0.45]) dust(e.x + o, e.y + 0.6, 0.18); }
+  if (e.k === 'shard') for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + Math.random() * 0.6, v = 4 + Math.random() * 3; add({ k: 'sliver', x: e.x, y: e.y - 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, r: 0.3 + Math.random() * 0.22, life: 0.38 }); }   // splinters: thin amber slivers
   if (e.k === 'seal') for (let i = 0; i < 12; i++) dots(0.4 + i * 0.84, e.y, 1, CRUMB[0], CRUMB);
 }
 function dots(x, y, n, c, pal) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 1.5 + Math.random() * 4; add({ k: 'dot', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: pal ? pal[i % pal.length] : c, r: 0.05 + Math.random() * 0.09, life: 0.35 + Math.random() * 0.2 }); } }
@@ -415,6 +419,7 @@ function drawTwin(g, w) {   // the echo's double: her silhouette in the echo's c
   if (ready('hero-front')) { const ww = h * DIM['hero-front'][0] / DIM['hero-front'][1]; g.globalAlpha = 0.62 + 0.14 * Math.sin(NOW * 9 + w.id); g.drawImage(tinted('hero-front', ECHO), w.x - ww / 2, foot - h, ww, h); }
   g.globalAlpha = 1;
 }
+const copyC = () => (cur && cur.part2 && !Object.values(cur.own).some((c) => c.way === 'echo') ? (cur.part2 === 'double' ? PART_PEACH : cur.part2 === 'shard' ? PART_AMBER : null) : null) || ECHO;   // a copy of the two clicks or of a splinter is not a violet echo, unless she has the echo way
 function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they leave the crossbow forward and never lie over the face; a big one is larger with a golden trail
   const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
   let len = b.big ? 1.5 : 1.1, tl = len * 1.7, tw = b.big ? 0.28 : 0.16, col = b.big ? 'rgba(255,190,60,.55)' : 'rgba(255,230,140,.4)', trail = b.big || b.how !== 'shot', tint = null;
@@ -436,9 +441,15 @@ function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they le
     g.fillStyle = '#ff9a3c'; for (let i = 0; i < 3; i++) { const q = 0.6 + i * 0.7 + (NOW * 9 + i) % 0.5; disc(g, b.x - ux * q + uy * Math.sin(NOW * 30 + i * 2) * 0.12, b.y - uy * q - ux * Math.sin(NOW * 30 + i * 2) * 0.12, 0.09); g.fill(); }
   } else if (b.how === 'boom') { len = 0.75; tl = 1.5; tw = 0.14; col = 'rgba(255,176,74,.6)'; tint = BOOM; }   // a shard of a bomb
   else if (b.straight) { len = 0.95; tl = 1.5; tw = 0.2; col = 'rgba(255,154,90,.6)'; }
+  if (b.far === undefined) b.far = cur && cur.part2 === 'eye' && !b.copy && !!b.to && Math.hypot(b.to.x - b.x, b.to.y - b.y) + b.t * RULES.bolt + 0.4 > POWER.eyeR;   // the far eye: told once, when it flies off
+  if (b.far) {   // brighter, with a long fading trail
+    const l = 5.5, gr = g.createLinearGradient(b.x - ux * l, b.y - uy * l, b.x, b.y); gr.addColorStop(0, 'rgba(255,248,190,0)'); gr.addColorStop(1, 'rgba(255,252,220,.9)');
+    g.lineCap = 'round'; g.strokeStyle = gr; g.lineWidth = 0.3; g.beginPath(); g.moveTo(b.x - ux * l, b.y - uy * l); g.lineTo(b.x, b.y); g.stroke(); g.lineWidth = 0.1; g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke();
+    tint = '#fff6b0'; trail = false; len *= 1.15;
+  }
   if (trail || BK > 0.25) { g.strokeStyle = BK > 0.25 && !b.shuttle && !b.pierce ? `rgba(255,77,109,${0.25 + 0.4 * BK})` : col; g.lineWidth = tw; g.beginPath(); g.moveTo(b.x - ux * tl, b.y - uy * tl); g.lineTo(b.x, b.y); g.stroke(); }
   if (b.copy) {   // a copy of the echo: violet and see-through, no trail
-    if (ready('bolt')) { const hh = len * DIM.bolt[1] / DIM.bolt[0]; g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.globalAlpha = 0.55; g.drawImage(tinted('bolt', ECHO), -len, -hh / 2, len, hh); g.restore(); }
+    if (ready('bolt')) { const hh = len * DIM.bolt[1] / DIM.bolt[0]; g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.globalAlpha = 0.6; g.drawImage(tinted('bolt', copyC()), -len, -hh / 2, len, hh); g.restore(); }
     return;
   }
   if (BK > 0.25 && trail) { col = `rgba(255,77,109,${0.25 + 0.4 * BK})`; }
@@ -471,11 +482,22 @@ function drawHero(g, m, dt) {
   const hop = moving ? Math.abs(Math.sin(ph)) * 0.1 : 0, tilt = moving ? Math.sin(ph) * 0.08 : 0;
   let rec = 0;   // the kick of the crossbow
   if (!moving) rec = m.queue > 0 ? 0.5 + 0.5 * Math.sin(NOW * 60) : Math.max(0, 1 - (RULES.every - m.shot) / 0.09);
-  const x = m.x - ax * 0.12 * rec, fy = foot - ay * 0.08 * rec, a = m.safe > 0 && Math.floor(m.safe * 12) % 2 ? 0.4 : 1, cy = fy - 0.9;
+  const x = m.x - ax * 0.12 * rec, fy = foot - ay * 0.08 * rec, a = m.safe > 0 && !(m.cloak > 0) && Math.floor(m.safe * 12) % 2 ? 0.4 : 1, cy = fy - 0.9;
   shadow(m.x, foot - 0.02, 0.62, 0.24);
   if (m.charge > 0.02) {   // the charge: a ring that closes, bright when a volley is ready
     g.strokeStyle = m.charge >= RULES.chargeMin ? C.gold : 'rgba(255,200,87,.5)'; g.lineWidth = m.charge >= 1 ? 0.17 : m.close && moving ? 0.14 : 0.09;
     g.beginPath(); g.arc(m.x, cy, 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * m.charge); g.stroke();
+  }
+  if (S.part2 === 'brace' && m.brace > 0.02) {   // the brace: a gold ring grows outward past the charge ring and goes white
+    const q = m.brace, rr = Math.round(255), gg = Math.round(200 + 55 * q), bb = Math.round(87 + 168 * q);
+    g.globalAlpha = 0.5 + 0.45 * q; g.strokeStyle = `rgb(${rr},${gg},${bb})`; g.lineWidth = 0.14 + 0.14 * q; disc(g, m.x, cy, 1.3 + 0.9 * q); g.stroke();
+    g.globalAlpha = 0.1 * q; g.fillStyle = '#fff'; disc(g, m.x, cy, 1.3 + 0.9 * q); g.fill(); g.globalAlpha = 1;
+  }
+  if (m.cloak > 0) {   // the soft soles: a light haze round her while she cannot be hit
+    const k = Math.min(1, m.cloak / POWER.soleLen);
+    g.fillStyle = '#e6f6ff';
+    for (let i = 0; i < 6; i++) { const a = NOW * 3 + i * TAU / 6, rr = 0.75 + 0.15 * Math.sin(NOW * 5 + i * 2); g.globalAlpha = 0.28 * k; disc(g, m.x + Math.cos(a) * rr, cy + 0.15 + Math.sin(a) * rr * 0.7, 0.34 + 0.08 * Math.sin(i * 3 + NOW * 6)); g.fill(); }
+    g.globalAlpha = 0.14 * k; disc(g, m.x, cy + 0.1, 1.05); g.fill(); g.globalAlpha = 1;
   }
   if (m.over > 0.02) {   // blood: the second charge, a red arc over the gold ring; ripe when it is closed
     g.lineCap = 'round'; g.strokeStyle = 'rgba(40,0,12,.55)'; g.lineWidth = 0.3; g.beginPath(); g.arc(m.x, cy, 1.4, -Math.PI / 2, -Math.PI / 2 + TAU * m.over); g.stroke();
@@ -681,6 +703,15 @@ function paint(g, e, dt) {
   else if (e.k === 'heartfly') { g.fillStyle = k < 0.45 ? BLOOD : '#8d8088'; g.globalAlpha = 1 - k * k; heart(g, e.x + Math.sin(k * 10) * 0.18, e.y - k * 1.5, 0.5 * (1 - k * 0.35)); }
   else if (e.k === 'heartto') { const q = k * k * (3 - 2 * k), m = cur ? cur.me : e; g.globalAlpha = k < 0.85 ? 1 : (1 - k) / 0.15; g.fillStyle = '#ff7a8c'; heart(g, e.x + (m.x - e.x) * q, e.y + (m.y - 1.1 - e.y) * q - Math.sin(k * Math.PI) * 0.6, 0.4); }
   else if (e.k === 'shard') { e.x += e.vx * dt; e.y += e.vy * dt; e.a += dt * 9; g.fillStyle = ICE; g.strokeStyle = '#fff'; g.lineWidth = 0.04; g.beginPath(); for (let i = 0; i < 3; i++) { const a = e.a + i * TAU / 3, q = i ? 0.45 : 1.4; g.lineTo(e.x + Math.cos(a) * e.r * q, e.y + Math.sin(a) * e.r * q); } g.closePath(); g.fill(); g.stroke(); }
+  else if (e.k === 'wave') {   // a low wave on the ground: two flat rings spreading out
+    const q = 1 - (1 - k) * (1 - k);
+    g.globalAlpha = (1 - k) * 0.28; g.fillStyle = PART_BROWN; g.beginPath(); g.ellipse(e.x, e.y, e.r * q, e.r * q * 0.42, 0, 0, TAU); g.fill();
+    for (const [r, w, al] of [[1, 0.26, 0.95], [0.72, 0.12, 0.6]]) { g.globalAlpha = (1 - k) * al; g.strokeStyle = r < 1 ? '#fff' : PART_BROWN; g.lineWidth = w * (1 - k) + 0.03; g.beginPath(); g.ellipse(e.x, e.y, e.r * q * r, e.r * q * r * 0.42, 0, 0, TAU); g.stroke(); }
+  }
+  else if (e.k === 'sliver') {   // a thin long rhombus that spins: nothing like a bolt (straight, gold) or an ice triangle
+    e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= 1 - dt * 2; e.vy *= 1 - dt * 2; e.a += dt * 14; g.globalAlpha = 1 - k * k; g.fillStyle = PART_AMBER; g.strokeStyle = '#fff2d0'; g.lineWidth = 0.035;
+    const c = Math.cos(e.a), n = Math.sin(e.a); g.beginPath(); g.moveTo(e.x + c * e.r * 1.5, e.y + n * e.r * 1.5); g.lineTo(e.x - n * e.r * 0.22, e.y + c * e.r * 0.22); g.lineTo(e.x - c * e.r * 1.1, e.y - n * e.r * 1.1); g.lineTo(e.x + n * e.r * 0.22, e.y - c * e.r * 0.22); g.closePath(); g.fill(); g.stroke();
+  }
   else if (e.k === 'push' && e.copy) {   // the echo's ring: thin, violet, two lines
     const q = 1 - (1 - k) * (1 - k); g.strokeStyle = ECHO; g.lineWidth = 0.13 * (1 - k) + 0.03; disc(g, e.x, e.y, e.r * q); g.stroke();
     g.globalAlpha = (1 - k) * 0.5; g.lineWidth = 0.05; disc(g, e.x, e.y, e.r * q * 0.86); g.stroke();

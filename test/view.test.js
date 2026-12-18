@@ -25,3 +25,15 @@ test('every rule line fills all its numbers and leaves no ×N or unit behind', (
     assert.ok(!/×/.test(x.replace(/<[^>]*>/g, '')) || /hunt|pack/.test(w), `${w}.${s}.${step}: ${x}`);
   }
 });
+test('every second part has a name, an icon, a colour and a rule line with all its numbers, in every language', async () => {
+  const { PARTS } = await import('../public/sim.js');
+  const { PART_TINT, partText, partName, partIcon } = await import('../public/cards.js');
+  const { GAME_LANGS } = await import('../public/lang.js');
+  for (const id of PARTS) {
+    assert.ok(PART_TINT[id], `colour of ${id}`); assert.ok(/<(path|circle|rect|ellipse)/.test(partIcon(id)), `icon of ${id}`);
+    const x = partText(id);
+    assert.ok(!/\{|undefined|NaN/.test(x) && x !== partName(id) && !/^p\./.test(x), `${id}: ${x}`);
+    for (const [code, words] of Object.entries(GAME_LANGS)) for (const k of [`p.${id}`, `p.${id}.d`]) assert.ok(words[k], `${code} ${k}`);
+  }
+  for (const [code, words] of Object.entries(GAME_LANGS)) for (const k of ['part1.title', 'part2.title']) assert.ok(words[k], `${code} ${k}`);
+});
