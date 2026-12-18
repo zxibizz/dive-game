@@ -1,10 +1,10 @@
 // How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways] [row]   (ways: a row for every way with the plain bow and two parts, with the push; links: the same for every pair of a link and a line of the best single way beside it)
-import { BOWS, LINKS, POWER, READY, play } from '../public/sim.js';
+import { BOWS, LINKS, PARTS, POWER, READY, fits, play } from '../public/sim.js';
 const n = Number(process.argv[2]) || 20, what = process.argv[3] || 'players', only = process.argv[4];   // only: one row of `bows`, like shuttle+push
 if (process.env.POW) Object.assign(POWER, JSON.parse(process.env.POW));   // for tuning: POW='{"stride":1.5}'
 const mid = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0);
-function row(name, who, cards, kit = {}) {
-  const r = Array.from({ length: n }, (_, i) => play(who, cards, i + 1, 1200, kit)), won = r.filter((g) => g.over === 'won'), sum = {};
+function row(name, who, cards, kit = {}, at = 0) {
+  const r = Array.from({ length: n }, (_, i) => play(who, cards, i + 1, 1200, kit, at)), won = r.filter((g) => g.over === 'won'), sum = {};
   for (const g of r) for (const [k, v] of Object.entries(g.dealt)) sum[k] = (sum[k] || 0) + v;
   const all = Object.values(sum).reduce((a, b) => a + b, 0);
   const parts = r.reduce((a, g) => a + g.room + (g.over === 'won' ? 1 : 0), 0) / n;
@@ -28,4 +28,16 @@ else if (what === 'links') {
       console.log(`  ${id} ${bow || 'plain'}: pair ${p.toFixed(1)}, best single ${best.toFixed(1)}, ${p - best >= -0.5 ? 'ok' : 'WEAK'}`);
     }
   }
+}
+else if (what === 'parts') {   // the second parts: from part 6 (as if taken) and the whole run (taken at the first boss), with the push, the same cards, for three first parts; a row without a part to compare
+  const mean = {};
+  for (const bow of (process.env.BOWS_ ? process.env.BOWS_.split(',') : ['', 'needle', 'stride'])) for (const from of ['6', 'full']) {
+    const at = from === '6' ? 5 : 0, base = row(`none ${bow || 'plain'} ${from}`, 'play', 'focus', { bow, act: 'push' }, at);
+    for (const part of PARTS) {
+      if (!fits(part, bow, 'push') || (only && only !== part)) continue;
+      const v = row(`${part} ${bow || 'plain'} ${from}`, 'play', 'focus', from === '6' ? { bow, act: 'push', part2: part } : { bow, act: 'push', take: part }, at);
+      (mean[`${bow} ${from}`] ||= []).push([part, v - base]);
+    }
+  }
+  for (const [k, v] of Object.entries(mean)) { const a = v.reduce((x, [, d]) => x + d, 0) / v.length; console.log(k.padEnd(14), `mean ${a >= 0 ? '+' : ''}${a.toFixed(2)}`, v.map(([p, d]) => `${p} ${d >= 0 ? '+' : ''}${d.toFixed(1)}${d < -0.3 ? ' WORSE' : d - a > 1 ? ' STRONG' : ''}`).join(', ')); }
 }
