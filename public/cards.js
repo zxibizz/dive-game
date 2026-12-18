@@ -1,28 +1,79 @@
-// The abilities on the screen: their colours and icons, the three cards, the row of what the heroine has.
-import { t } from './kit/i18n.js';
-import { ABILITIES, LINKS } from './sim.js';
+// The ways on the screen: colours and icons of the six ways and the four places, the three cards, the row of what the heroine has.
+// The words of a rule are made of a template (lang/*.js) and the numbers of POWER, so they never drift from the rules.
+import { t, lang } from './kit/i18n.js';
+import { POWER, SLOTS, LINKS } from './sim.js';
 
-export const TINT = { swarm: '#ffc857', spark: '#b9a2ff', cold: '#d4f3ff', trail: '#ff8a3c', fish: '#57bdff', mines: '#ff6f61', breath: '#ff3d9a' };
-const ICON = {   // 24 × 24, drawn in the colour of the ability
-  swarm: '<path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z"/><path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z" transform="rotate(-32 12 22)"/><path d="M12 1.500l3.500 5H13v9h-2v-9H8.500z" transform="rotate(32 12 22)"/><path d="M9 17h6l-1 5h-4z"/>',
-  spark: '<path d="M14 1L5 13h5l-2 10 10-13h-5.500z"/>',
-  cold: '<path d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M12 6l-2.500-2.500M12 6l2.500-2.500M12 18l-2.500 2.500M12 18l2.500 2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>',
-  trail: '<path d="M12 1.500c.6 4 6.500 6.500 6.500 12.500a6.500 6.500 0 01-13 0c0-3 1.500-5 3-6.500.3 1.800 1 2.800 2 3.500C10 7.500 11.200 4.500 12 1.500zM12 21a2.800 2.800 0 002.800-2.800c0-1.800-1.800-2.800-2.800-4.700-1 1.900-2.800 2.900-2.800 4.700A2.800 2.800 0 0012 21z" fill-rule="evenodd"/>',
-  fish: '<ellipse cx="6" cy="8" rx="4.200" ry="2.600" transform="rotate(-35 6 8)"/><ellipse cx="18" cy="8" rx="4.200" ry="2.600" transform="rotate(35 18 8)"/><circle cx="12" cy="15" r="5.500"/><path d="M10.500 7.500L8.500 3M13.500 7.500L15.500 3" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/>',
-  mines: '<circle cx="11" cy="14" r="8"/><path d="M16.500 8.500C18 6 19.500 5.500 21 4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21.500 1.500v3M19.500 2.500l4 1M23.500 2l-4 2.500" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/>',
+export const TINT = { hunt: '#ff9a3c', pack: '#ffe066', trap: '#7ddc6a', echo: '#b79bff', blood: '#ff4d6d', storm: '#62d0ff', breath: '#ff3d9a' };
+const S = 'fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"';
+const ICON = {   // 24 × 24, drawn in the colour of the way: one big simple shape
+  hunt: `<circle cx="12" cy="12" r="7.500" ${S}/><path d="M12 1.500v6M12 16.500v6M1.500 12h6M16.500 12h6" ${S}/><circle cx="12" cy="12" r="2.200"/>`,   // a sight
+  pack: '<ellipse cx="12" cy="16" rx="5.500" ry="4.700"/><ellipse cx="4.500" cy="11" rx="2.200" ry="3" transform="rotate(-20 4.500 11)"/><ellipse cx="9" cy="5.800" rx="2.300" ry="3.200" transform="rotate(-6 9 5.800)"/><ellipse cx="15" cy="5.800" rx="2.300" ry="3.200" transform="rotate(6 15 5.800)"/><ellipse cx="19.500" cy="11" rx="2.200" ry="3" transform="rotate(20 19.500 11)"/>',   // a paw
+  trap: `<path d="M4 8a9 9 0 0116 0M4 16a9 9 0 0016 0" ${S}/><path d="M5.500 11.500l3.500 2-3.500 2zM18.500 11.500l-3.500 2 3.500 2zM8.500 6.700l1.500 3.600 1.500-3.600zM12.500 6.700l1.500 3.600 1.500-3.600zM8.500 17.300l1.500-3.600 1.500 3.600zM12.500 17.300l1.500-3.600 1.500 3.600z"/><circle cx="12" cy="12" r="1.800"/>`,   // a gin from above: two jaws with teeth round a trigger
+  echo: `<circle cx="12" cy="12" r="10" ${S}/><circle cx="12" cy="12" r="5.500" ${S}/><circle cx="12" cy="12" r="1.600"/>`,   // a double ring
+  blood: '<path d="M12 1.500C9 6 4.500 10.500 4.500 15a7.500 7.500 0 0015 0C19.500 10.500 15 6 12 1.500z"/>',   // a drop
+  storm: '<path d="M14.500 1L4.500 13.500h6l-2 9.500 11-13.500h-6z"/>',   // a lightning
   breath: '<path d="M12 21C5 15.500 2.500 12 2.500 8.500A5 5 0 0112 6a5 5 0 019.500 2.500C21.500 12 19 15.500 12 21z"/>',
 };
-export const icon = (id) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICON[id]}</svg>`;
+const SLOT_ICON = {   // the four places, 24 × 24 too
+  shot: `<path d="M3 21L15 9" ${S}/><path d="M21 3l-1 8.500-3.500-3.500-3.500-3.500z"/><path d="M3 21l3-1M3 21l1-3" ${S} stroke-width="1.600"/>`,   // a bolt
+  volley: '<path d="M12 22V13" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" fill="none" opacity=".5"/><path d="M12 2l3 6h-6zM4 6.500l4.500 4-3.500 2zM20 6.500l-4.500 4 3.500 2z"/><circle cx="12" cy="17.500" r="3"/>',   // a fan
+  run: '<ellipse cx="8" cy="17.500" rx="3" ry="4.200" transform="rotate(-10 8 17.500)"/><ellipse cx="16" cy="8" rx="3" ry="4.200" transform="rotate(10 16 8)"/><circle cx="16.500" cy="19" r="1.200" opacity=".5"/><circle cx="7.500" cy="9.500" r="1.200" opacity=".5"/>',   // a track
+  act: `<circle cx="12" cy="12" r="3.500"/><circle cx="12" cy="12" r="8.500" ${S} stroke-width="1.800"/><path d="M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3" ${S} stroke-width="1.800"/>`,   // a ring
+};
+const svg = (body) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${body}</svg>`;
+export const icon = (id) => svg(ICON[id] || ICON.hunt);
+export const slotIcon = (s) => svg(SLOT_ICON[s]);
+const wayIcon = (way) => `<span class="wi" style="color:${TINT[way]}">${icon(way)}</span>`;
 const pips = (n) => `<span class="pips">${[1, 2, 3].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
-const other = (l, id) => LINKS[l].find((x) => x !== id);
+
+// ---------- the numbers of the rules: POWER first; what the rules have not got yet (echo, blood, storm) stands here until they do ----------
+const pct = (p) => p.map((x) => Math.round(x * 100));
+const P = POWER;
+const SOON = { echoShot: [3, 2], echoVolley: [50, 80], echoRun: [3, 5], echoAct: [60, 100], bloodShot: [12, 18], bloodVolley: [2.5, 3.5], bloodRun: [20, 30], bloodAct: [3, 2], stormShot: [4, 3], stormJump: [2, 3], stormVolley: [4, 2] };
+const num = (k) => (P[k] !== undefined ? P[k] : SOON[k]);
+const NUMS = {   // the numbers a rule line takes, in the order of {0} {1}: pairs for the first and the second step
+  'hunt.shot': () => [P.hunt], 'hunt.volley': () => [pct(P.exec)], 'hunt.run': () => [P.rush], 'hunt.act': () => [P.actMark],
+  'pack.shot': () => [P.flyEvery, [P.flyLife, P.flyLife]], 'pack.volley': () => [P.wolf], 'pack.run': () => [P.runFlies], 'pack.act': () => [P.actFlies],
+  'trap.shot': () => [P.bombEvery], 'trap.volley': () => [P.gins, P.ginHold], 'trap.run': () => [P.runBomb], 'trap.act': () => [P.shoveBoom],
+  'echo.shot': () => [num('echoShot')], 'echo.volley': () => [num('echoVolley')], 'echo.run': () => [num('echoRun')], 'echo.act': () => [num('echoAct')],
+  'blood.shot': () => [num('bloodShot')], 'blood.volley': () => [num('bloodVolley')], 'blood.run': () => [num('bloodRun')], 'blood.act': () => [num('bloodAct')],
+  'storm.shot': () => [num('stormShot'), num('stormJump')], 'storm.volley': () => [num('stormVolley')], 'storm.run': () => [], 'storm.act': () => [],
+};
+const PEAKS = { 'hunt.volley': () => [Math.round(P.execBack * 100)], 'hunt.act': () => [Math.round(P.bumpKill * 100)], 'trap.act': () => [P.shoveHold] };   // the numbers of a peak line
+const fmt = (x) => (Number.isInteger(x) ? String(x) : x.toLocaleString(lang === 'ru' ? 'ru' : 'en', { maximumFractionDigits: 2 }));
+const fill = (s, vals, mark) => s.replace(/\{(\d)\}/g, (_, i) => (mark && mark[i] ? `<b class="n">${fmt(vals[i])}</b>` : fmt(vals[i])));
+// the rule of a card at a step: step 2 marks the numbers that are new; the peak line is only what the peak adds
+export function ruleText(way, slot, step) {
+  const id = way + '.' + slot;
+  if (step >= 3) return fill(t(`w.${id}.3`), (PEAKS[id] || (() => []))());
+  const pairs = NUMS[id](), s = Math.min(2, step) - 1;
+  return fill(t(`w.${id}.1`), pairs.map((p) => p[s]), step === 2 ? pairs.map((p) => p[0] !== p[1]) : null);
+}
+export const wayName = (way) => t('a.' + way);
+export const cardName = (way, slot) => t(`w.${way}.${slot}`);
+const linkLine = (l) => `${t('l.' + l)} — ${t(`l.${l}.d`)}`;
 
 export function cardHtml(c, hp) {
   if (c.id === 'breath') return `<span class="ic">${icon('breath')}</span><span class="tx"><b>${t('breath')}</b><span>${t('breath.d')} · ${t('have')} ${hp}</span></span>`;
-  const evo = c.step === 3, name = evo ? t('f.' + c.form) : t('a.' + c.id), text = evo ? t(`f.${c.form}.d`) : t(`a.${c.id}.${c.step}`);
-  const top = evo ? `${t('evolution')} · ${t('a.' + c.id)}` : c.step === 1 ? t('new') : t('stronger');
-  const link = !c.link ? '' : c.now ? c.now.map((l) => `<em class="now">${t('link')}: ${t('l.' + l)} — ${t(`l.${l}.d`)}</em>`).join('') : `<em>${t('leads')} ${t('a.' + other(c.link, c.id))} → ${t('l.' + c.link)}</em>`;
-  return `<span class="ic">${icon(c.id)}${pips(c.step)}</span><span class="tx"><small>${top}</small><b>${name}</b><span>${text}</span>${link}</span>`;
+  const peak = c.step === 3;
+  const top = `${wayName(c.way)} · ${t('s.' + c.slot)}${peak ? ` · <i class="peak">${t('evolution')}</i>` : ''}`;
+  const swap = c.swap ? `<em class="swap">${t('instead')}: ${wayIcon(c.swap)}${cardName(c.swap, c.slot)}</em>` : '';
+  const link = c.link ? `<em class="now">${t('link')}: ${linkLine(c.link)}</em>` : '';
+  return `<span class="ic">${icon(c.way)}${pips(c.step)}</span><span class="tx"><small>${top}</small><b>${cardName(c.way, c.slot)}</b><span>${ruleText(c.way, c.slot, c.step)}</span>${swap}${link}</span>`;
 }
-export const ownHtml = (g) => Object.entries(g.own).map(([id, n]) => `<span class="own${n === 3 ? ' evo' : ''}" style="color:${TINT[id]}">${icon(id)}${pips(n)}</span>`).join('');
-// the evolutions seen so far, dark until they have been taken once
-export const bookHtml = (seen) => Object.entries(ABILITIES).map(([id, forms]) => forms.map((f) => `<span class="bk${seen[f] ? ' got' : ''}" style="color:${TINT[id]}">${icon(id)}<small>${seen[f] ? t('f.' + f) : '?'}</small></span>`).join('')).join('');
+// what she has: four places in the order of SLOTS; the way's icon in its colour with the pips of the step, an empty place is a pale icon of the place
+export const ownHtml = (g) => SLOTS.map((s) => {
+  const o = g.own[s];
+  return o ? `<span class="own${o.step === 3 ? ' evo' : ''}" style="color:${TINT[o.way]}">${icon(o.way)}${pips(o.step)}</span>` : `<span class="own none">${slotIcon(s)}${pips(0)}</span>`;
+}).join('');
+// the pause: the same four places as lines with the name and the rule, and the links that are on
+export function pauseHtml(g) {
+  const lines = SLOTS.map((s) => {
+    const o = g.own[s];
+    if (!o) return `<li class="none"><span class="sl">${slotIcon(s)}</span><span class="tx"><small>${t('s.' + s)}</small><span>${t('empty')}</span></span></li>`;
+    return `<li><span class="sl" style="color:${TINT[o.way]}">${icon(o.way)}</span><span class="tx"><small style="color:${TINT[o.way]}">${wayName(o.way)} · ${t('s.' + s)}${pips(o.step)}</small><b>${cardName(o.way, s)}</b><span>${ruleText(o.way, s, o.step)}</span></span></li>`;
+  });
+  const have = new Set(SLOTS.filter((s) => g.own[s]).map((s) => g.own[s].way));
+  for (const l of Object.keys(LINKS)) if (LINKS[l].every((w) => have.has(w))) lines.push(`<li class="lk"><span class="sl">${LINKS[l].map(wayIcon).join('')}</span><span class="tx"><small>${t('link')}</small><b>${t('l.' + l)}</b><span>${t(`l.${l}.d`)}</span></span></li>`);
+  return lines.join('');
+}

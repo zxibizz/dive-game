@@ -1,11 +1,12 @@
 // The picture of the fight: one unbroken world seen through a camera that follows the hero upwards, drawn from sprites (public/art);
 // the warnings of attacks are drawn last, on top of everything, so that nothing hides them. Only what is in view is drawn.
-import { W, RULES, POWER, SECTOR, dashEnd, form, gateRow, targets } from './sim.js';
+import { W, RULES, POWER, SECTOR, dashEnd, gateRow, targets } from './sim.js';
 import { TINT, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
 const TAU = Math.PI * 2, C = { me: '#f2ead8', gold: '#ffc857', bad: '#ff5a4a', dust: '#e9d9a0', stone: '#c9c2ae', own: '#9fe8ff' };   // own: what the hero's push does, never the red of the creatures
-const HOW = { shot: '#fff', volley: C.gold, spark: TINT.spark, ice: TINT.cold, burn: TINT.trail, steam: TINT.trail, bite: TINT.fish, boom: TINT.mines, push: C.own };
+const ICE = '#d4f3ff', FIRE = '#ff8a3c', BOOM = '#ffb04a';
+const HOW = { shot: '#fff', volley: C.gold, spark: TINT.storm, ice: ICE, burn: FIRE, boom: BOOM, exec: TINT.hunt, gin: TINT.trap, wolf: TINT.pack, fly: TINT.pack, push: C.own };
 const CRUMB = ['#8d877a', '#6f6a60', '#b5ad9b', '#5a564e'];   // stone chips of the golem
 const hash = (x, y) => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
 const disc = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
@@ -70,7 +71,7 @@ function shadow(x, y, rx, ry) { G.drawImage(shadowImg(), x - rx, y - ry, rx * 2,
 
 // ---------- what happens on the screen: effects ----------
 export const fx = [];
-const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1 };   // what lies on the floor, under the figures
+const GROUND = { ring: 1, blast: 1, dust: 1, corpse: 1, chest: 0, push: 1, jaws: 1 };   // what lies on the floor, under the figures
 let cur = null, hurtAt = -9, flashAt = -9, lastSnare = null;
 const add = (o) => { if (fx.length < 260) fx.push({ t: 0, ...o }); };
 const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem' };
@@ -78,9 +79,9 @@ const HEIGHT_OF = { crab: 1.5, ray: 1.35, clam: 1.5, boss: 3.1 };
 export function effect(e) {
   if (e.k === 'hit') {
     const gol = cur && cur.foes.some((f) => f.kind === 'boss' && f.x === e.x && f.y === e.y);
-    add({ k: 'num', x: e.x + (Math.random() - 0.5) * 0.6, y: e.y - 0.9, s: String(Math.max(1, Math.round(e.dmg))), big: e.dmg >= 8, c: HOW[e.how], life: 0.5 });
+    add({ k: 'num', x: e.x + (Math.random() - 0.5) * 0.6, y: e.y - 0.9, s: String(Math.max(1, Math.round(e.dmg))), big: e.dmg >= 8, c: HOW[e.how] || '#fff', life: 0.5 });
     add({ k: 'star', x: e.x, y: e.y - 0.2, r: e.dmg >= 8 ? 0.9 : 0.55, life: 0.2 });
-    if (gol) dots(e.x, e.y, 6, CRUMB[0], CRUMB); else dots(e.x, e.y, 2, HOW[e.how]);
+    if (gol) dots(e.x, e.y, 6, CRUMB[0], CRUMB); else dots(e.x, e.y, 2, HOW[e.how] || '#fff');
   }
   if (e.k === 'dead') {
     const boss = e.kind === 'boss';
@@ -89,8 +90,24 @@ export function effect(e) {
     add({ k: 'ring', x: e.x, y: e.y, r: e.r * 2.2, c: '#fff4c8', life: 0.35 });
   }
   if (e.k === 'zap') add({ k: 'zap', ax: e.ax, ay: e.ay, x: e.x, y: e.y, j: [0.3, 0.6].map(() => (Math.random() - 0.5) * 0.9), life: 0.2 });
-  if (e.k === 'blast') { add({ k: 'blast', x: e.x, y: e.y, r: e.r, c: HOW[e.how], life: 0.34 }); dots(e.x, e.y, 5, HOW[e.how]); }
-  if (e.k === 'freeze') add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.7, c: TINT.cold, life: 0.3 });
+  if (e.k === 'blast') {   // a flash, a ring, sparks: a bomb is the loudest thing on the field
+    const c = HOW[e.how] || BOOM;
+    add({ k: 'blast', x: e.x, y: e.y, r: e.r, c, life: 0.34 }); add({ k: 'blast', x: e.x, y: e.y, r: e.r * 0.55, c: '#fff4c8', life: 0.2 });
+    add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.15, c, life: 0.32 }); dots(e.x, e.y, 8, c); dots(e.x, e.y, 4, '#fff');
+    for (let i = 0; i < 4; i++) add({ k: 'dust', x: e.x + (Math.random() - 0.5) * e.r, y: e.y + (Math.random() - 0.5) * e.r * 0.6, vx: (Math.random() - 0.5) * 1.5, r: 0.35, life: 0.5 });
+  }
+  if (e.k === 'mark') { add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: TINT.hunt, life: 0.3 }); add({ k: 'spark', x: e.x, y: e.y - 1, c: TINT.hunt, r: 0.8, life: 0.25 }); dots(e.x, e.y - 0.6, 6, TINT.hunt); }
+  if (e.k === 'exec') {   // a short stroke across and a big flash
+    add({ k: 'slash', x: e.x, y: e.y - 0.5, life: 0.28 }); add({ k: 'blast', x: e.x, y: e.y, r: 1.8, c: TINT.hunt, life: 0.32 }); add({ k: 'blast', x: e.x, y: e.y, r: 0.9, c: '#fff', life: 0.18 });
+    add({ k: 'ring', x: e.x, y: e.y, r: 2.1, c: '#fff', life: 0.3 }); add({ k: 'star', x: e.x, y: e.y - 0.5, r: 1.4, life: 0.25 }); dots(e.x, e.y - 0.4, 16, TINT.hunt); dots(e.x, e.y - 0.4, 6, '#fff');
+  }
+  if (e.k === 'rush') { add({ k: 'ring', x: e.x, y: e.y, r: 1, c: TINT.hunt, life: 0.25 }); dots(e.x, e.y, 8, TINT.hunt); dots(e.x, e.y, 3, '#ffe27a'); }
+  if (e.k === 'pet') { const wolf = e.kind === 'wolf'; add({ k: 'ring', x: e.x, y: e.y, r: wolf ? 1.3 : 0.7, c: TINT.pack, life: 0.32 }); add({ k: 'spark', x: e.x, y: e.y - 0.4, c: TINT.pack, r: wolf ? 1.1 : 0.6, life: 0.3 }); dots(e.x, e.y, wolf ? 12 : 5, TINT.pack); }
+  if (e.k === 'bite') { add({ k: 'spark', x: e.x, y: e.y - 0.4, c: TINT.pack, r: 0.55, life: 0.18 }); dots(e.x, e.y - 0.3, 3, '#fff7b0'); }
+  if (e.k === 'ginset') { add({ k: 'ring', x: e.x, y: e.y, r: 0.8, c: TINT.trap, life: 0.3 }); dust(e.x, e.y, 0.25); }
+  if (e.k === 'ginsnap') { add({ k: 'jaws', x: e.x, y: e.y, life: 0.3 }); add({ k: 'ring', x: e.x, y: e.y, r: 1.4, c: TINT.trap, life: 0.3 }); dots(e.x, e.y - 0.2, 10, TINT.trap); dots(e.x, e.y - 0.2, 4, '#e4ffd8'); }
+  if (e.k === 'snarearm' && lastSnare) for (const [x, y] of [[lastSnare.ax, lastSnare.ay], [lastSnare.bx, lastSnare.by]]) { add({ k: 'ring', x, y, r: 0.9, c: '#c8a2ff', life: 0.3 }); dots(x, y, 4, '#e6d6ff'); }
+  if (e.k === 'freeze') add({ k: 'ring', x: e.x, y: e.y, r: e.r * 1.7, c: ICE, life: 0.3 });
   if (e.k === 'release') add({ k: 'blast', x: e.x, y: e.y, r: 1.2, c: C.gold, life: 0.25 });
   if (e.k === 'bounce') dots(e.x, e.y, 2, C.gold);
   if (e.k === 'ramhit') dots(e.x, e.y, 8, CRUMB[0], CRUMB);
@@ -120,7 +137,7 @@ export function effect(e) {
   if (e.k === 'back') { add({ k: 'ring', x: e.x, y: e.y, r: 0.9, c: '#6fe0c0', life: 0.25 }); dots(e.x, e.y, 5, '#6fe0c0'); }
   if (e.k === 'snare') lastSnare = { ax: e.ax, ay: e.ay, bx: e.bx, by: e.by };
   if (e.k === 'trip') {   // a flash along the whole thread, the creature that crossed it is struck
-    const n = e.ax !== undefined ? e : lastSnare;
+    const n = e.ax !== undefined ? e : lastSnare;   // `trip` carries its own thread
     if (n) add({ k: 'wire', ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, life: 0.4 });
     add({ k: 'ring', x: e.x, y: e.y, r: 1.5, c: '#c8a2ff', life: 0.3 }); dots(e.x, e.y, 8, '#e6d6ff');
   }
@@ -272,18 +289,84 @@ function drawGlowChest(g, p) {
   g.drawImage(glowImg(), p.x - 2.2, p.y - 0.6 + bob - 2.2, 4.4, 4.4);
   shadow(p.x, p.y + 0.8, 1, 0.38); spr(g, 'chest', p.x, p.y + 0.62 + bob, 1.5 * k, null);
 }
-function drawBomb(g, b) {
-  const k = b.t / POWER.fuse, blink = Math.floor(k * 9) % 2;
-  shadow(b.x, b.y + 0.3, 0.45, 0.16); spr(g, 'bomb', b.x, b.y + 0.32, 0.85 + blink * 0.08, blink ? { flash: 0.55, flashC: '#ff3b30' } : null);
-  if (form(S, 'whirl')) { g.strokeStyle = TINT.mines; g.globalAlpha = 0.35; g.lineWidth = 0.08; for (let i = 0; i < 3; i++) { const a = -S.t * 7 + i * TAU / 3; g.beginPath(); g.arc(b.x, b.y, POWER.whirlR * (1 - (k + i / 3) % 1 * 0.8), a, a + 1.5); g.stroke(); } g.globalAlpha = 1; }
+const STEEL = '#c3ccd2', STEEL_D = '#2a2f33';
+function jaws(g, x, y, open) {   // a gin from the side: two toothed jaws on a plate; open 1 — lying apart, 0 — shut
+  const phi = open * (Math.PI / 2 - 0.15);
+  for (const side of [-1, 1]) {
+    g.save(); g.translate(x + side * 0.3, y); g.scale(side, 1); g.rotate(-Math.PI / 2 - phi);
+    g.fillStyle = STEEL; g.strokeStyle = STEEL_D; g.lineWidth = 0.045; g.lineJoin = 'round';
+    g.beginPath(); g.rect(0, -0.06, 0.66, 0.12); g.fill(); g.stroke();
+    g.beginPath(); for (let i = 0; i < 5; i++) { g.moveTo(i * 0.13 + 0.01, 0.06); g.lineTo(i * 0.13 + 0.075, 0.24); g.lineTo(i * 0.13 + 0.14, 0.06); } g.fill(); g.stroke();
+    g.restore();
+  }
 }
-function drawFish(g, o) {   // a firefly, or a wolf for the shark: the face where it goes, never upside down
-  const shark = form(S, 'shark'), n = shark ? 'wolf' : 'firefly', h = shark ? 1.1 : 0.62, cs = Math.cos(o.a), ang = Math.atan2(Math.sin(o.a), Math.abs(cs));
-  const a = Math.max(-0.45, Math.min(0.45, ang));
-  g.globalAlpha = S.rage > 0 ? 1 : 0.7;
-  if (!shark) { g.drawImage(glowImg(), o.x - 0.8, o.y - 0.8, 1.6, 1.6); }
-  spr(g, n, o.x, o.y + h * 0.5 + Math.sin(NOW * 8 + o.x) * (shark ? 0 : 0.05), h, { flip: cs < 0, tilt: cs < 0 ? -a : a });
-  g.globalAlpha = 1;
+function drawGin(g, k) {   // lies open and waits; a ring of its colour shows how far it reaches, and it blinks before it is gone
+  const left = POWER.ginLife - k.t;
+  if (left < 2 && Math.floor(left * 8) % 2) return;
+  shadow(k.x, k.y + 0.12, 0.75, 0.26);
+  g.fillStyle = '#4a4f55'; g.beginPath(); g.ellipse(k.x, k.y + 0.06, 0.62, 0.2, 0, 0, TAU); g.fill();
+  g.strokeStyle = STEEL_D; g.lineWidth = 0.05; g.stroke();
+  g.globalAlpha = 0.3 + 0.15 * Math.sin(NOW * 5 + k.x); g.strokeStyle = TINT.trap; g.lineWidth = 0.07; g.setLineDash([0.2, 0.15]); g.beginPath(); g.ellipse(k.x, k.y + 0.06, POWER.ginR, POWER.ginR * 0.6, 0, 0, TAU); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  g.save(); g.translate(k.x, k.y); g.scale(1.3, 1.3); jaws(g, 0, 0.02, 1); g.restore();
+  if (k.boom) { g.fillStyle = BOOM; disc(g, k.x, k.y + 0.02, 0.07 + 0.02 * Math.sin(NOW * 12)); g.fill(); }   // the peak: it blows up too
+}
+function drawBomb(g, b) {   // a bomb with a fuse that burns down and ticks faster; a ring of its blast fills as it goes
+  const k = Math.min(1, b.t / b.fuse), blink = Math.floor(b.t * (8 + 22 * k)) % 2, h = 0.85 + blink * 0.07;
+  g.globalAlpha = 0.25 + 0.2 * k; g.strokeStyle = BOOM; g.lineWidth = 0.07; g.setLineDash([0.22, 0.16]); g.beginPath(); g.ellipse(b.x, b.y + 0.3, b.r, b.r * 0.62, 0, 0, TAU); g.stroke(); g.setLineDash([]);
+  g.globalAlpha = 0.12 * k; g.fillStyle = BOOM; g.beginPath(); g.ellipse(b.x, b.y + 0.3, b.r * k, b.r * 0.62 * k, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
+  if (b.pull) {   // the peak: arcs are drawn into it
+    g.strokeStyle = TINT.trap; g.globalAlpha = 0.55; g.lineWidth = 0.09;
+    for (let i = 0; i < 3; i++) { const a = -b.t * 8 + i * TAU / 3, q = (b.t * 1.8 + i / 3) % 1; g.beginPath(); g.ellipse(b.x, b.y + 0.3, POWER.pullR * (1 - q * 0.85), POWER.pullR * 0.62 * (1 - q * 0.85), 0, a, a + 1.3); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  shadow(b.x, b.y + 0.3, 0.45, 0.16); spr(g, 'bomb', b.x, b.y + 0.32, h, blink ? { flash: 0.5, flashC: '#ff3b30' } : null);
+  const fx0 = b.x + 0.13, fy0 = b.y + 0.32 - h + 0.05, len = 0.32 * (1 - k * 0.8);   // the fuse: a short line burning down to a spark
+  g.strokeStyle = '#5a3a1a'; g.lineWidth = 0.06; g.beginPath(); g.moveTo(fx0 - 0.04, fy0 + 0.1); g.quadraticCurveTo(fx0 + 0.08, fy0 - len * 0.4, fx0 + len * 0.5, fy0 - len); g.stroke();
+  const sx = fx0 + len * 0.5, sy = fy0 - len, r = 0.08 + 0.06 * Math.sin(NOW * 40) ** 2 + 0.05 * k;
+  g.fillStyle = '#ffe27a'; star(g, sx, sy, r * 1.8, '#ffb04a'); g.fillStyle = '#fff'; disc(g, sx, sy, r * 0.6); g.fill();
+}
+const PET = new Map();   // per creature of the pack: where it was a frame ago, which way it looks
+function petState(p) {
+  let st = PET.get(p.id); if (!st) { if (PET.size > 80) PET.clear(); PET.set(p.id, st = { x: p.x, y: p.y, vx: 0, vy: 0, flip: false, dust: 0 }); }
+  if (DT > 0) { const k = Math.min(1, DT * 14); st.vx += ((p.x - st.x) / DT - st.vx) * k; st.vy += ((p.y - st.y) / DT - st.vy) * k; st.x = p.x; st.y = p.y; }
+  return st;
+}
+function drawPet(g, p) {   // a firefly: a glowing point with wings and a tail; a wolf: a silhouette that runs
+  const st = petState(p), sp = Math.hypot(st.vx, st.vy), left = p.life - p.t;
+  if (left < 1 && Math.floor(left * 10) % 2) return;
+  if (Math.abs(st.vx) > 0.4) st.flip = st.vx < 0;
+  if (p.kind === 'wolf') {
+    const run = sp > 0.8, ph = NOW * 17 + p.id * 1.3, foot = p.y + 0.45;
+    if (run && DT > 0 && (st.dust += DT) > 0.06) { st.dust = 0; dust(p.x - Math.sign(st.vx || 1) * 0.45, foot - 0.05, 0.22); }
+    shadow(p.x, foot, 0.8, 0.28);
+    g.globalAlpha = 0.5 + 0.1 * Math.sin(NOW * 6); g.drawImage(glowImg(), p.x - 1.1, foot - 1.4, 2.2, 2.2); g.globalAlpha = 1;
+    spr(g, 'wolf', p.x, foot, 1.1, { flip: st.flip, hop: run ? Math.abs(Math.sin(ph)) * 0.2 : 0, tilt: run ? (st.flip ? -1 : 1) * 0.1 + Math.sin(ph) * 0.07 : Math.sin(NOW * 2) * 0.02, flash: 0.14, flashC: TINT.pack });
+    return;
+  }
+  const bob = Math.sin(NOW * 9 + p.id * 2) * 0.06, x = p.x, y = p.y - 0.4 + bob, ln = 0.4 + Math.min(0.9, sp * 0.09), ux = sp > 1 ? -st.vx / sp : 0, uy = sp > 1 ? -st.vy / sp : 0.6;
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, p.y + 0.1, 0.17, 0.07, 0, 0, TAU); g.fill();
+  g.save(); g.translate(x, y); g.scale(1.6, 1.6); g.translate(-x, -y);   // small things must still be read on a phone
+  const gr = g.createLinearGradient(x, y, x + ux * ln, y + uy * ln); gr.addColorStop(0, 'rgba(255,230,120,.9)'); gr.addColorStop(1, 'rgba(255,200,60,0)');
+  g.lineCap = 'round'; g.strokeStyle = gr; g.lineWidth = 0.16; g.beginPath(); g.moveTo(x, y); g.lineTo(x + ux * ln, y + uy * ln); g.stroke();   // the tail
+  g.globalAlpha = 0.85 + 0.15 * Math.sin(NOW * 7 + p.id); g.drawImage(glowImg(), x - 0.6, y - 0.6, 1.2, 1.2); g.globalAlpha = 1;
+  const fl = Math.sin(NOW * 48 + p.id * 3);   // the wings beat
+  g.fillStyle = 'rgba(255,252,215,.7)'; g.strokeStyle = 'rgba(160,120,20,.5)'; g.lineWidth = 0.025;
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(x + s * 0.17, y - 0.1, 0.19, 0.075 + 0.04 * Math.abs(fl), s * (-0.55 - 0.45 * fl), 0, TAU); g.fill(); g.stroke(); }
+  g.fillStyle = TINT.pack; disc(g, x, y, 0.1); g.fill(); g.fillStyle = '#fff'; disc(g, x - 0.02, y - 0.02, 0.055); g.fill();
+  g.restore();
+}
+function reticle(g, x, y, left) {   // the hunt's mark over an enemy: a sight that pulses, it blinks when it is about to go out
+  if (left < 1 && Math.floor(left * 10) % 2) return;
+  const r = 0.36 + 0.05 * Math.sin(NOW * 9), c = TINT.hunt;
+  g.save(); g.lineCap = 'round';
+  for (const [col, w] of [['rgba(30,10,0,.7)', 0.2], [c, 0.1]]) {
+    g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, TAU);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + dx * (r - 0.12), y + dy * (r - 0.12)); g.lineTo(x + dx * (r + 0.2), y + dy * (r + 0.2)); }
+    g.stroke();
+  }
+  g.fillStyle = c; disc(g, x, y, 0.07); g.fill();
+  g.globalAlpha = 0.25 + 0.15 * Math.sin(NOW * 9); g.fillStyle = c; disc(g, x, y, r * 0.9); g.fill();
+  g.restore();
 }
 
 function drawSnare(g, n) {   // a thread from a to b: dim and stretching for half a second, then bright; it blinks before it ends
@@ -313,7 +396,14 @@ function drawBolt(g, b) {   // crossbow bolts stand with the figures, so they le
     const l = 6, gr = g.createLinearGradient(b.x - ux * l, b.y - uy * l, b.x, b.y); gr.addColorStop(0, 'rgba(255,226,122,0)'); gr.addColorStop(1, 'rgba(255,240,170,.8)');
     g.lineCap = 'round'; g.strokeStyle = gr; g.lineWidth = 0.34; g.beginPath(); g.moveTo(b.x - ux * l, b.y - uy * l); g.lineTo(b.x, b.y); g.stroke();
     g.strokeStyle = gr; g.lineWidth = 0.12; g.globalAlpha = 0.9; g.stroke(); g.globalAlpha = 1;
-  } else if (b.straight) { len = 0.95; tl = 1.5; tw = 0.2; col = 'rgba(255,154,90,.6)'; }
+  } else if (b.rush) {   // the first bolt after a run: a fire tail and a bright head
+    trail = false; len = 1.5; tint = '#ffb347';
+    const l = 3.2, gr = g.createLinearGradient(b.x - ux * l, b.y - uy * l, b.x, b.y); gr.addColorStop(0, 'rgba(255,90,20,0)'); gr.addColorStop(0.6, 'rgba(255,140,40,.65)'); gr.addColorStop(1, 'rgba(255,230,140,.95)');
+    g.lineCap = 'round'; g.strokeStyle = gr; g.lineWidth = 0.42; g.beginPath(); g.moveTo(b.x - ux * l, b.y - uy * l); g.lineTo(b.x, b.y); g.stroke();
+    g.lineWidth = 0.14; g.strokeStyle = 'rgba(255,250,210,.9)'; g.stroke();
+    g.fillStyle = '#ff9a3c'; for (let i = 0; i < 3; i++) { const q = 0.6 + i * 0.7 + (NOW * 9 + i) % 0.5; disc(g, b.x - ux * q + uy * Math.sin(NOW * 30 + i * 2) * 0.12, b.y - uy * q - ux * Math.sin(NOW * 30 + i * 2) * 0.12, 0.09); g.fill(); }
+  } else if (b.how === 'boom') { len = 0.75; tl = 1.5; tw = 0.14; col = 'rgba(255,176,74,.6)'; tint = BOOM; }   // a shard of a bomb
+  else if (b.straight) { len = 0.95; tl = 1.5; tw = 0.2; col = 'rgba(255,154,90,.6)'; }
   if (trail) { g.strokeStyle = col; g.lineWidth = tw; g.beginPath(); g.moveTo(b.x - ux * tl, b.y - uy * tl); g.lineTo(b.x, b.y); g.stroke(); }
   const hh = len * DIM.bolt[1] / DIM.bolt[0];
   if (ready('bolt')) {
@@ -349,8 +439,6 @@ function drawHero(g, m, dt) {
     g.strokeStyle = m.charge >= RULES.chargeMin ? C.gold : 'rgba(255,200,87,.5)'; g.lineWidth = m.charge >= 1 ? 0.17 : m.close && moving ? 0.14 : 0.09;
     g.beginPath(); g.arc(m.x, cy, 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * m.charge); g.stroke();
   }
-  if (m.charge >= 1 && form(S, 'comet')) { g.globalAlpha = 0.6; g.drawImage(glowImg(), m.x - 1.4, cy - 1.4 + Math.sin(S.t * 30) * 0.05, 2.8, 2.8); g.globalAlpha = 1; }
-  if (moving && m.charge >= RULES.chargeMin && form(S, 'wire')) { g.strokeStyle = TINT.spark; g.globalAlpha = 0.3; g.lineWidth = 0.05; disc(g, m.x, m.y, POWER.wireR); g.stroke(); g.globalAlpha = 1; }
   const hot = S.bow === 'spool' ? Math.min(1, (m.spool || 0) / POWER.spoolMax) : 0;
   if (hot > 0.02) {   // the crossbow heats up the more it shoots: a glow at its mouth, steam when it is nearly red
     const gx = m.x + ax * 0.55, gy = cy + 0.1 + ay * 0.3 - 0.15, gr = (0.5 + hot * 0.9) * (1 + Math.sin(NOW * 25) * 0.06);
@@ -397,9 +485,10 @@ function drawFoe(g, f, dt) {
     for (let i = 0; i < 2; i++) { const k = (NOW / 1.6 + i / 2 + f.id * 0.37) % 1; g.globalAlpha = Math.sin(k * Math.PI); g.font = `800 ${0.4 + i * 0.2}px system-ui, sans-serif`; g.fillText('z', f.x + r * 0.5 + k * 0.5, foot - H - k * 0.9); }
     g.globalAlpha = 1;
   }
-  if (f.ice > 0) { g.globalAlpha = 0.35; g.fillStyle = TINT.cold; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * TAU / 6) * r * 1.35, foot - 0.1 + Math.sin(i * TAU / 6) * r * 0.55); g.closePath(); g.fill(); g.globalAlpha = 1; }
-  else if (f.chill > 0) { g.fillStyle = TINT.cold; for (let i = 0; i < Math.min(5, f.chill); i++) { disc(g, f.x - r + i * 0.2, foot + 0.12, 0.07); g.fill(); } }
-  if (f.fire > 0) { g.fillStyle = TINT.trail; g.beginPath(); flameShape(f.x + Math.sin(S.t * 13 + f.id) * 0.2, foot - H * 0.55, 0.28, NOW * 12 + f.id); g.fill(); }
+  if (f.ice > 0) { g.globalAlpha = 0.35; g.fillStyle = ICE; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * TAU / 6) * r * 1.35, foot - 0.1 + Math.sin(i * TAU / 6) * r * 0.55); g.closePath(); g.fill(); g.globalAlpha = 1; }
+  else if (f.chill > 0) { g.fillStyle = ICE; for (let i = 0; i < Math.min(5, f.chill); i++) { disc(g, f.x - r + i * 0.2, foot + 0.12, 0.07); g.fill(); } }
+  if (f.fire > 0) { g.fillStyle = FIRE; g.beginPath(); flameShape(f.x + Math.sin(S.t * 13 + f.id) * 0.2, foot - H * 0.55, 0.28, NOW * 12 + f.id); g.fill(); }
+  if (f.mark > 0) reticle(g, f.x, foot - H - 0.8, f.mark);
   if (f.hp < f.max) {
     const w = boss ? 2.2 : 1, y = foot - H - 0.2;
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(f.x - w / 2 - 0.04, y - 0.04, w + 0.08, 0.22); g.fillStyle = C.bad; g.fillRect(f.x - w / 2, y, w * Math.max(0, f.hp / f.max), 0.14);
@@ -413,7 +502,7 @@ function flameShape(x, y, r, ph) {   // a tongue of flame with its foot at (x, y
 
 // ---------- the main drawing ----------
 export function draw(g, s, box, dt, stick) {
-  if (s !== cur) { cur = s; ST.clear(); hero.seg = 0; hero.flip = false; hurtAt = -9; }
+  if (s !== cur) { cur = s; ST.clear(); PET.clear(); hero.seg = 0; hero.flip = false; hurtAt = -9; }
   if (!PICS.warm) { PICS.warm = 1; for (const id of Object.keys(TINT)) pic(id, TINT[id]); }
   G = g; S = s; DT = dt; NOW = performance.now() / 1000;
   follow(s, box, dt, false);
@@ -425,7 +514,7 @@ export function draw(g, s, box, dt, stick) {
   const end = floorEnd(s);
   // the fire the hero leaves behind: tongues of flame on the floor, one path for all
   if (s.puffs.length) {
-    g.fillStyle = TINT.trail; g.beginPath();
+    g.fillStyle = FIRE; g.beginPath();
     for (const p of s.puffs) { const k = 1 - p.t / p.life, r = p.r * (0.35 + 0.35 * k); for (let i = -1; i <= 1; i++) flameShape(p.x + i * p.r * 0.5, p.y + 0.3 + Math.abs(i) * 0.1, r, NOW * 11 + p.x * 3 + i * 2); }
     g.globalAlpha = 0.9; g.fill();
     g.fillStyle = '#ffd45a'; g.beginPath();
@@ -455,9 +544,10 @@ export function draw(g, s, box, dt, stick) {
     const e = edgeProps(j, side, placeAt(parts, yy)); put(e.foot - 3, drawBack, e.back); put(e.foot, drawProp, e);
   }
   if (s.prize && seen(s.prize.y, 2)) put(s.prize.y + 0.8, drawGlowChest, s.prize);
-  for (const b of s.mines) put(b.y + 0.3, drawBomb, b);
+  for (const k of s.gins) put(k.y - 0.2, drawGin, k);
+  for (const b of s.bombs) put(b.y + 0.3, drawBomb, b);
   for (const f of s.foes) if (seen(f.y, 3)) put(f.y + f.r * 0.7, drawFoe, f, dt);
-  for (const o of s.fish) put(o.y + 0.5, drawFish, o);
+  for (const o of s.pets) put(o.y + 0.5, drawPet, o);
   if (dt > 0 && m.moving && (hero.dust += dt) > 0.11) { hero.dust = 0; dust(m.x - m.dx * 0.2, m.y + 0.35, 0.16); }
   hero.aim = look(m, s);
   put(m.y + 0.38, drawHero, m, dt);
@@ -523,7 +613,7 @@ function paint(g, e, dt) {
   } else if (e.k === 'chest') { g.globalAlpha = 1 - k * k; spr(g, 'chest-open', e.x, e.y + 0.62 - k * 0.6, 1.5 * (1 + k * 0.3), { alpha: 1 - k * k }); }
   else if (e.k === 'zap') {
     const dx = e.x - e.ax, dy = e.y - e.ay;
-    for (const [c, w] of [[TINT.spark, 0.2], ['#fff', 0.07]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.6); g.beginPath(); g.moveTo(e.ax, e.ay); e.j.forEach((j, i) => { const q = (i + 1) / 3; g.lineTo(e.ax + dx * q - dy * j * 0.3, e.ay + dy * q + dx * j * 0.3); }); g.lineTo(e.x, e.y); g.stroke(); }
+    for (const [c, w] of [[TINT.storm, 0.2], ['#fff', 0.07]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.6); g.beginPath(); g.moveTo(e.ax, e.ay); e.j.forEach((j, i) => { const q = (i + 1) / 3; g.lineTo(e.ax + dx * q - dy * j * 0.3, e.ay + dy * q + dx * j * 0.3); }); g.lineTo(e.x, e.y); g.stroke(); }
   } else if (e.k === 'snap') { g.strokeStyle = '#fff'; g.lineWidth = 0.14; g.beginPath(); g.arc(e.x, e.y, SECTOR.r * 0.9, e.a - SECTOR.half, e.a + SECTOR.half); g.stroke(); }
   else if (e.k === 'push') {
     const q = 1 - (1 - k) * (1 - k);
@@ -531,6 +621,19 @@ function paint(g, e, dt) {
     g.globalAlpha = (1 - k) * 0.5; g.strokeStyle = '#0a3550'; g.lineWidth = 0.5 * (1 - k) + 0.08; disc(g, e.x, e.y, e.r * q); g.stroke();
     g.globalAlpha = 1 - k; g.strokeStyle = C.own; g.lineWidth = 0.36 * (1 - k) + 0.05; disc(g, e.x, e.y, e.r * q); g.stroke();
     g.globalAlpha = (1 - k) * 0.9; g.strokeStyle = '#fff'; g.lineWidth = 0.09; disc(g, e.x, e.y, e.r * q * 0.78); g.stroke();
+  }
+  else if (e.k === 'slash') {   // a stroke from top left to bottom right, drawn quickly, then it fades
+    const a = [e.x - 1.1, e.y - 0.9], d = [2.2, 1.5], head = Math.min(1, k * 4), tail = Math.max(0, (k - 0.2) * 1.25);
+    g.lineCap = 'round'; g.globalAlpha = 1 - k;
+    for (const [c, w] of [[TINT.hunt, 0.55], ['#fff', 0.17]]) { g.strokeStyle = c; g.lineWidth = w * (1 - k * 0.5); g.beginPath(); g.moveTo(a[0] + d[0] * tail, a[1] + d[1] * tail); g.lineTo(a[0] + d[0] * head, a[1] + d[1] * head); g.stroke(); }
+  }
+  else if (e.k === 'spark') {   // a four-point glint
+    const r = e.r * (1 - k * 0.5); g.fillStyle = e.c; g.beginPath();
+    for (let i = 0; i < 8; i++) { const q = i % 2 ? 0.2 * r : r, a = i * TAU / 8; g.lineTo(e.x + Math.cos(a) * q, e.y + Math.sin(a) * q); }
+    g.closePath(); g.fill(); g.fillStyle = '#fff'; disc(g, e.x, e.y, r * 0.2); g.fill();
+  }
+  else if (e.k === 'jaws') {   // a gin shutting: two toothed jaws come together over a flash
+    const q = Math.min(1, k * 3.5), open = 1 - q * q; jaws(g, e.x, e.y, open); g.globalAlpha = (1 - k) * 0.5; g.fillStyle = TINT.trap; disc(g, e.x, e.y - 0.1, 0.9 * (0.5 + k)); g.fill();
   }
   else if (e.k === 'wire') {
     g.lineCap = 'round'; g.strokeStyle = '#c8a2ff'; g.globalAlpha = 0.6 * (1 - k); g.lineWidth = 1.0 * (1 - k) + 0.15; g.beginPath(); g.moveTo(e.ax, e.ay); g.lineTo(e.bx, e.by); g.stroke();
@@ -554,7 +657,7 @@ function heart(g, x, y, r) {
 function drawSign(g, o, y) {   // what the next part gives, large enough to read from a phone
   const sg = o.sign, x = o.x, bob = Math.sin(NOW * 2.2 + x) * 0.05, w = 2.9, h = w * DIM.board[1] / DIM.board[0], foot = y + 1.6 + bob;
   let c = C.gold, name = '';
-  if (sg.k === 'card') { c = TINT[sg.id]; name = t(sg.id === 'breath' ? 'breath' : 'a.' + sg.id); }
+  if (sg.k === 'card') { c = TINT[sg.way]; name = t(sg.way === 'breath' ? 'breath' : 'a.' + sg.way); }
   else if (sg.k === 'danger') { c = C.bad; name = t('sign.danger'); }
   else if (sg.k === 'spring') { c = '#ff7a5c'; name = '+2'; }
   else { c = C.bad; name = t('sign.boss'); }
@@ -562,7 +665,7 @@ function drawSign(g, o, y) {   // what the next part gives, large enough to read
   spr(g, 'board', x, foot, h, null);
   const cx = x - w / 2 + 0.46 * w, cy = foot - h + 0.51 * h;   // the round plate of the board
   g.fillStyle = c; g.textAlign = 'center';
-  if (sg.k === 'card') { const im = pic(sg.id, c); if (im.complete) g.drawImage(im, cx - 0.55, cy - 0.55, 1.1, 1.1); }
+  if (sg.k === 'card') { const im = pic(sg.way, c); if (im.complete) g.drawImage(im, cx - 0.55, cy - 0.55, 1.1, 1.1); }
   else if (sg.k === 'danger') { g.font = '900 1.25px system-ui, sans-serif'; g.fillText('!', cx, cy + 0.42); }
   else if (sg.k === 'spring') { heart(g, cx - 0.3, cy, 0.3); heart(g, cx + 0.3, cy, 0.3); }
   else if (ready('golem')) { g.drawImage(IMG.golem, 185, 10, 170, 165, cx - 0.55, cy - 0.55, 1.1, 1.07); }

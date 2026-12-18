@@ -1,6 +1,6 @@
 // The screens: home with the parts of the crossbow to choose from, the fight, the cards between the rooms, the end. The rules are in sim.js,
 // the picture in view.js, the cards in cards.js. For checks: ?go starts at once, ?bot=play|circle|stand plays by itself,
-// ?bow=needle sets the part of the crossbow and ?act= (empty: none) the move on the button; ?cards=focus or a list like ?cards=spark,storm picks the cards, ?seed=7, ?at=4 starts in part 4 (from 0), ?fast=3 runs faster.
+// ?bow=needle sets the part of the crossbow and ?act= (empty: none) the move on the button; ?cards=focus or a list of ways like ?cards=hunt,pack picks the cards (the same words as `picker` in sim.js), ?seed=7, ?at=4 starts in part 4 (from 0), ?fast=3 runs faster.
 import './lang.js';   // first: it puts the words into the page
 import { VERSION } from './version.js';
 import { t } from './kit/i18n.js';
@@ -12,14 +12,15 @@ import { addIcons } from './kit/icons.js';
 import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel } from './kit/ui.js';
 import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
-import { TINT, cardHtml, ownHtml } from './cards.js';
+import { TINT, cardHtml, ownHtml, pauseHtml } from './cards.js';
 import { BOW_IDS, bowTile, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
 addIcons();
 const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, seen: {}, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
+const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });
+delete progress.seen;   // an old save may carry it; it is not written any more   // bow: the part of the crossbow chosen at home; tapped: the push has been used once
 const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
 const ask = new URLSearchParams(location.search);
@@ -38,7 +39,14 @@ const SOUND = {
   blast: (e) => soft('blast', () => { knock(0.8, { f: e.how === 'ice' ? 520 : 210, pan: panOf(e.x) }); burst({ f0: 900, f1: 200, vol: 0.2, dur: 0.22, pan: panOf(e.x) }); }),
   bite: (e) => soft('bite', () => knock(0.35, { f: 640, pan: panOf(e.x) })),
   ramhit: (e) => { knock(0.9, { f: 240, pan: panOf(e.x) }); haptic(10); },
-  mine: (e) => note(330, { vol: 0.06, dur: 0.15, to: 247, pan: panOf(e.x) }),
+  mark: (e) => soft('mark', () => { note(1480, { type: 'triangle', vol: 0.045, dur: 0.1, to: 1180, pan: panOf(e.x) }); note(1975, { vol: 0.03, dur: 0.12, delay: 0.05, pan: panOf(e.x) }); }),
+  exec: (e) => { knock(0.7, { f: 150, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 5200, f1: 1800, vol: 0.12, dur: 0.1, pan: panOf(e.x) }); haptic(14); },
+  rush: (e) => soft('rush', () => burst({ f0: 700, f1: 2600, vol: 0.09, dur: 0.14, pan: panOf(e.x) })),
+  bomb: (e) => soft('bomb', () => note(300, { type: 'square', vol: 0.035, dur: 0.1, to: 230, lp: 800, pan: panOf(e.x) })),
+  ginset: (e) => soft('ginset', () => knock(0.3, { f: 520, pan: panOf(e.x) })),
+  ginsnap: (e) => { knock(0.8, { f: 700, pan: panOf(e.x) }); note(240, { type: 'square', vol: 0.09, dur: 0.1, to: 120, lp: 1500, pan: panOf(e.x) }); haptic(10); },
+  pet: (e) => soft('pet', () => (e.kind === 'wolf' ? note(190, { type: 'sawtooth', vol: 0.06, dur: 0.3, to: 340, lp: 700, pan: panOf(e.x) }) : note(1320, { vol: 0.04, dur: 0.14, to: 1760, pan: panOf(e.x) }))),
+  snarearm: () => note(880, { vol: 0.04, dur: 0.1 }),
   heal: () => [0, 7].forEach((n, i) => note(semi(659, n), { vol: 0.12, dur: 0.4, delay: i * 0.1 })),
   hit: (e) => { if (e.how === 'shot' || e.how === 'volley') soft('hit', () => knock(0.28, { f: 420, pan: panOf(e.x) })); },
   dead: (e) => { knock(0.7, { f: 300, pan: panOf(e.x) }); note(392, { type: 'triangle', vol: 0.12, dur: 0.25, to: 196, pan: panOf(e.x) }); },
@@ -111,7 +119,7 @@ function push() {
 // ---------- the game ----------
 let checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
-if (ask.has('bot') || ask.has('peek')) window.dive = () => g;   // for checks: the state of the game from the console
+if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
 const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
 const kit = () => ({ bow: ask.has('bow') ? ask.get('bow') : chosen(), act: ask.has('act') ? ask.get('act') : 'push' });   // ?bow= and ?act= are for checks
 function start() {
@@ -126,7 +134,7 @@ function start() {
 function cards() {
   mode = 'pick'; lift(); hud();
   $('pickT').textContent = g.room < 0 ? t('first') : t('choose');
-  $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${TINT[c.id]}">${cardHtml(c, g.me.hp)}</button>`).join('');
+  $('cards').innerHTML = g.pick.map((c, i) => `<button class="pc${c.step === 3 ? ' evo' : ''}" id="card${i}" data-i="${i}" style="--c:${TINT[c.way || c.id]}">${cardHtml(c, g.me.hp)}</button>`).join('');
   $('pickB').innerHTML = ownHtml(g);
   $('btnReroll').hidden = !g.rerolls; $('btnReroll').textContent = `${t('reroll')} · ${g.rerolls}`;
   $('pick').classList.add('wait'); waitT = 0.35;   // a finger still running must not take a card
@@ -134,7 +142,6 @@ function cards() {
 }
 function take(i) {
   const c = g.pick[i];
-  if (c.form && !checking && !progress.seen[c.form]) { progress.seen[c.form] = 1; save(SAVE_KEY, progress); }
   for (const n of c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
   haptic(c.step === 3 ? 30 : 12);
   choose(g, i); mode = 'play'; shown = ''; prev = 0; show('hud', 'build');
@@ -217,7 +224,7 @@ loop((dt, now) => {
 
 // ---------- screens ----------
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const names = { shot: 'd.shot', volley: 'd.volley', spark: 'a.spark', ice: 'a.cold', burn: 'a.trail', steam: 'l.thermal', bite: 'a.fish', boom: 'a.mines' };
+const names = { shot: 'd.shot', volley: 'd.volley', spark: 'w.storm.shot', ice: 'd.ice', burn: 'w.storm.run', boom: 'd.boom', exec: 'w.hunt.volley', gin: 'w.trap.volley', push: 'd.push', wolf: 'w.pack.volley', fly: 'w.pack.shot' };   // a name for every `how` of sim.js
 const chosen = () => (BOW_IDS.includes(progress.bow) ? progress.bow : '');
 function bows() {
   const b = chosen();
@@ -241,11 +248,11 @@ function finish() {
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = ownHtml(g);
-  $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(names[k])} ${Math.round(v / sum * 100)}%`).join(', ')}`;
+  $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(names[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
   show('end');
 }
 let from = 'play';
-function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); $('pause').hidden = false; } }
+function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); $('pauseB').innerHTML = pauseHtml(g); $('pause').hidden = false; } }
 on('btnPause', pause); on('btnPickPause', pause);
 on('btnResume', () => { mode = from; $('pause').hidden = true; });
 on('btnHome', showHome); on('btnEndHome', showHome);

@@ -45,13 +45,20 @@
   .pc:active { transform: translateY(3px); box-shadow: 0 0 0 3px #2a1a10, 0 4px 0 3px #2a1a10; } #pick.wait .pc { opacity: .6; } .pc.evo { background: linear-gradient(120deg, #3f6b34, #2c4a2a 70%); border-width: 4px; }
   .pc .ic { flex: none; display: grid; justify-items: center; gap: 6px; color: var(--c); } .pc .ic svg { width: 42px; height: 42px; }
   .pc .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .pc b { font-size: 19px; line-height: 1.15; } .pc .tx > span { font-size: 15px; line-height: 1.3; opacity: .9; }
-  .pc small { font-size: 12px; font-weight: 700; color: var(--c); } .pc em { font-style: normal; font-size: 13px; line-height: 1.25; color: #d6e8bd; margin-top: 3px; } .pc em.now { color: #ffe08a; font-weight: 700; }
+  .pc small { font-size: 12px; font-weight: 700; color: var(--c); opacity: .95; } .pc em { font-style: normal; font-size: 13px; line-height: 1.25; color: #d6e8bd; margin-top: 3px; } .pc em.now { color: #ffe08a; font-weight: 700; }
+  .pc b.n { font-size: inherit; } .pc .tx > span b.n { color: #fff; background: var(--c); color: #1c2a14; border-radius: 6px; padding: 0 5px; font-weight: 800; }
+  .pc i.peak { font-style: normal; background: var(--c); color: #1c2a14; border-radius: 6px; padding: 1px 6px; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+  .pc.evo { box-shadow: 0 0 0 3px #2a1a10, 0 7px 0 3px #2a1a10, 0 0 22px -2px var(--c); background: linear-gradient(120deg, #4a7a3a, #2c4a2a 75%); } .pc em.swap { opacity: .85; display: flex; align-items: center; gap: 4px; } .wi { display: inline-grid; } .wi svg { width: 15px; height: 15px; }
   .pips { display: flex; gap: 3px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; } .pips i.on { opacity: 1; }
   #pick .low { display: flex; justify-content: space-between; align-items: center; min-height: 46px; gap: 10px; }
   #btnReroll { padding: 11px 16px; border-radius: 14px; background: #2c4a2a; border: 3px solid #2a1a10; color: #fff; font-weight: 700; font-size: 15px; } #btnReroll[hidden] { display: none; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; } .own { display: grid; justify-items: center; gap: 3px; } .own svg { width: 24px; height: 24px; } .own.evo svg { filter: drop-shadow(0 0 5px currentColor); } .own .pips i { width: 4px; height: 4px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; } #pickB { flex-wrap: nowrap; gap: 7px; } .own { display: grid; justify-items: center; gap: 3px; } .own svg { width: 24px; height: 24px; } .own.evo svg { filter: drop-shadow(0 0 5px currentColor); } .own .pips i { width: 4px; height: 4px; }
   #build { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 54px); justify-content: center; pointer-events: none; z-index: 2; } #build[hidden] { display: none; }
-  #build .own { display: flex; align-items: center; } #build .own svg { width: 17px; height: 17px; }
+  #build .own { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 10px; background: rgba(20, 38, 22, .55); } #build .own svg { width: 17px; height: 17px; } #build { gap: 6px; }
+  .own.none { color: #fff; } .own.none svg { opacity: .28; } .own.none .pips i { opacity: .12; }
+  #pauseB { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; text-align: left; max-height: 50vh; overflow: auto; color: #fff; } @media (max-height: 700px) { #pauseB { max-height: 36vh; } } #pauseB { } #pauseB li { display: flex; gap: 9px; align-items: center; padding: 6px 9px; border-radius: 13px; background: #2c4a2a; border: 2px solid #2a1a10; }
+  #pauseB .sl { flex: none; display: flex; gap: 2px; } #pauseB .sl svg { width: 26px; height: 26px; } #pauseB .none { opacity: .5; background: #26402a; } #pauseB .none .sl { opacity: .45; } #pauseB .tx { display: flex; flex-direction: column; min-width: 0; font-size: 12.5px; line-height: 1.2; } #pauseB b { font-size: 15px; line-height: 1.15; } #pauseB small { font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  #pauseB .pips i { width: 5px; height: 5px; } #pauseB .lk { background: #4d4a1c; } #pauseB b.n { background: #fff3; border-radius: 4px; padding: 0 3px; } #pauseB .wi svg { width: 20px; height: 20px; }
   #endB { justify-content: center; align-self: center; padding: 9px 16px; border-radius: 16px; background: #2c4a2a; border: 3px solid #2a1a10; } #endB:empty { display: none; } #endD { margin: 0; font-size: 15px; opacity: .85; }
   #end h2 { margin: 0; font-size: 28px; } #end p { margin: 0; font-size: 17px; } #end .card { gap: 12px; }
   #hud { justify-content: space-between; }
@@ -103,6 +110,7 @@
 </section>
 <section id="pause" class="screen tint" hidden>
   <div class="card" role="dialog" aria-modal="true">
+    <ul id="pauseB"></ul>
     <button class="cta" id="btnResume" data-t-aria="kit.resume"><svg><use href="#i-play"/></svg></button>
     <div class="acts">
       <button class="ob" id="btnHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
