@@ -63,7 +63,7 @@ export const cam = { top: 0, set: false };
 const floorEnd = (g) => { const low = g.parts.reduce((a, o) => (o.bottom > a.bottom ? o : a)); return low.back.ops.length ? Infinity : low.bottom + 2; };
 export function follow(g, box, dt, snap) {
   const vh = box.h / box.k, want = Math.min(g.me.y - vh * 0.6, floorEnd(g) - vh);
-  if (snap || !cam.set) { cam.top = want; cam.set = true; } else cam.top += (want - cam.top) * (1 - Math.exp(-dt / 0.15));
+  if (snap || !cam.set || dt <= 0) { cam.top = want; cam.set = true; } else cam.top += (want - cam.top) * (1 - Math.exp(-dt / 0.15));
 }
 
 const PICS = {};

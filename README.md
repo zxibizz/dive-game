@@ -1,9 +1,10 @@
 # Dive (dive-game)
 
-Run, stop, strike: a short dive into a drowned city, no ads, works offline. A prototype of the rules, drawn with plain
-shapes: a run of ten rooms, three kinds of creatures and a boss. Running close to creatures charges a volley, stopping
-lets it go. A card before every room: six abilities, the third step of each is its evolution into one of two forms, and
-six pairs make links. `node tools/bots.mjs 40 [players|forms|lazy]` plays it and shows the balance.
+Run, stop, strike: a climb up through a dark maze, no ads, works offline. A prototype of the rules, drawn with plain
+shapes: one unbroken way up in ten parts, with sleeping groups of three kinds of creatures and a boss. A cleared part
+leaves a prize (a card or hearts), then the gate opens in two passages, each with a sign of what the next part gives.
+Running close to creatures charges a volley, stopping lets it go: six abilities, the third step of each is its evolution
+into one of two forms, and six pairs make links. `node tools/bots.mjs 40 [players|forms|lazy]` plays it and shows the balance.
 
 ## Layout
 

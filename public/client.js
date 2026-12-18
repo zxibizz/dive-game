@@ -66,6 +66,7 @@ const quality = new Quality();
 function resize() {
   c = makeCanvas(document.body, c, { quality: quality.value, maxDpr: 3 });
   const k = Math.min(view.w / W, view.h / 16);   // the world fills the screen; on a wide one it stands in the middle
+  cam.set = false;   // after a turn of the screen the camera stands in place at once
   box = { x: ((view.w - k * W) / 2) * c.dpr, k: k * c.dpr, w: c.W, h: c.H, top: (view.top + 54) * c.dpr, bot: (view.insets.b + 12) * c.dpr };
 }
 initShell({ resize });
@@ -99,13 +100,14 @@ function push() {
 }
 
 // ---------- the game ----------
-let mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
+let checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot')) window.dive = () => g;
 const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
 function start() {
   g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0, Math.max(0, Math.min(ROOMS.length - 1, Number(ask.get('at')) | 0)));
   cam.set = false;
+  checking = ['bot', 'at', 'seed', 'cards'].some((k) => ask.has(k));   // a run set up by the address is not a record
   auto = ask.has('bot') ? bot(ask.get('bot')) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
   fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
   quality.reset(); cards();
@@ -121,7 +123,7 @@ function cards() {
 }
 function take(i) {
   const c = g.pick[i];
-  if (c.form && !auto && !progress.seen[c.form]) { progress.seen[c.form] = 1; save(SAVE_KEY, progress); }
+  if (c.form && !checking && !progress.seen[c.form]) { progress.seen[c.form] = 1; save(SAVE_KEY, progress); }
   for (const n of c.step === 3 ? [0, 4, 7, 12, 16] : c.now ? [0, 7, 12] : [0, 7]) note(semi(523, n), { type: 'triangle', vol: 0.13, dur: 0.45, delay: n * 0.02 });
   haptic(c.step === 3 ? 30 : 12);
   choose(g, i); mode = 'play'; shown = ''; prev = 0; show('hud', 'build');
@@ -189,7 +191,7 @@ function showHome() {
 function finish() {
   const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1;
   mode = 'end'; lift();
-  if (!auto) { progress.best = Math.max(progress.best, g.part.i + 1); if (won) progress.wins++; save(SAVE_KEY, progress); }
+  if (!checking) { progress.best = Math.max(progress.best, g.part.i + 1); if (won) progress.wins++; save(SAVE_KEY, progress); }
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = ownHtml(g);
