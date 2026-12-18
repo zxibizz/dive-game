@@ -8,6 +8,9 @@
 // with a sign of what the next part gives; once the hero goes into one, the next part is built and the way back is shut.
 // step() takes the finger's direction and leaves what happened in `events` for the picture and the sound.
 // While `pick` is set the fight waits for choose().
+// A kit (`create(seed, at, sign, { bow, act })`): a bow part changes how the volley flies, the act is a move the screen calls with act(g) when g.actReady.
+// Events for the picture: act {id,x,y,r}, actready, shove {id,x,y,ax,ay}, bump {x,y,id}, reverse {x,y,r} (a pop turned on the creatures), back {x,y} (a shuttle bolt turns),
+// snare {ax,ay,bx,by}, trip {x,y}, snareend; fields: g.bow, g.act, g.actReady, g.actFill (0..1), g.snare, bolt.back, foe.shove / foe.stun, zone.rev, me.spool.
 export const W = 10, BOSS_LEN = 13.5;
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
@@ -45,6 +48,11 @@ export const ABILITIES = {
   fish: ['shark', 'shoal'],
   mines: ['whirl', 'chain'],
 };
+export const BOWS = {   // the parts of the crossbow: `volley` — it has a volley a stop lets go; without one, a full charge turns into a unit of the act at once
+  shuttle: { volley: true }, needle: { volley: true }, snare: { volley: true }, shot: { volley: true },
+  stride: { volley: false }, spool: { volley: false },
+};
+export const ACTS = ['push'];
 export const LINKS = { superc: ['spark', 'cold'], eels: ['fish', 'spark'], sappers: ['mines', 'fish'], cluster: ['swarm', 'mines'], hot: ['trail', 'swarm'], thermal: ['cold', 'trail'] };
 export const POWER = {   // two numbers are for the first and the second step
   swarm: [3, 6], bounces: 2, bounceR: 4.5,
@@ -53,6 +61,13 @@ export const POWER = {   // two numbers are for the first and the second step
   puff: [0.45, 0.62], puffLife: [1.8, 2.8], burn: [4, 7], eruption: 8, comet: 9, cometFast: 1.2, hot: 4, thermal: 10, thermalR: 1.6,
   fish: [2, 4], bite: [1.3, 1.8], biteEvery: 0.7, shark: 8, shoal: 9, sapper: 5,
   mine: [6, 10], mineR: [1.5, 1.9], fuse: 0.9, mineEvery: 1.2, whirlR: 3.2, whirl: 16, chain: 9, chainR: 1.8, frag: 2, frags: 5,
+  shuttle: 1.3,                                      // shuttle: the share of the volley's damage a bolt does, on each way
+  needle: 1.15, needleLen: 12,                       // needle: the share of the summed damage; how far it flies
+  snare: 1.8, snareLife: 6, snareLen: 1.5, snareBack: 1, snareWide: 0.5,   // snare: the share of the summed damage; seconds; how far the ray goes past its mark and behind her; how much wider than a creature it is
+  shot: 3.8, shotR: 2.6, shotFan: 0.9,            // shot: damage of a bolt (times the volley's); how far a bolt flies; the fan's width in radians
+  stride: 1.7, strideEvery: 0.33,                  // stride: damage and pace of a shot on the run
+  spoolStep: 0.3, spoolMax: 8, spoolMin: 0.2, spoolDmg: 2.8,     // spool: the pace grows by this much with each shot, up to `spoolMax` shots; the shortest wait
+  push: 3.2, pushDist: 3, pushTime: 0.3, pushDmg: 3, pushBump: 9, pushStun: 1, pushTurn: 12, actNeed: 2,   // push: ring, the way a creature is thrown, seconds of the throw, damage of the ring, of the blow, the stun, the damage of a turned pop; full charges for the act
 };
 export const rank = (g, id) => g.own[id] || 0;
 export const form = (g, name) => g.forms.includes(name);
@@ -161,14 +176,17 @@ export function mesh(p, c) {   // the points of a 0.25 grid that are c away from
   return { s, w, h, top: p.top, ok, reach, at };
 }
 
-export function create(seed = 1, at = 0, sign = null) {   // at and sign: start in a later part, as if entered by that sign (for the checks)
+export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and sign: start in a later part, as if entered by that sign (for the checks); kit: { bow, act }
   const g = {
     rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, forms: [], rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, again: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
     foes: [], bolts: [], zones: [], bubble: null,
     puffs: [], puffT: 0, puffD: 0, mines: [], mineT: 0, fish: [], extra: 0, rage: 0, bites: 0, wireT: 0, later: [],
+    bow: BOWS[kit.bow] ? kit.bow : '', act: ACTS.includes(kit.act) ? kit.act : '', actReady: false, actFill: 0, actN: 0, snare: null,
   };
+  g.me.spool = 0; g.me.sum = 0;
+  if (g.act) { g.actReady = true; g.actFill = 1; }
   g.part = build(g, at, sign);
   seal(g);
   g.me.y = g.part.bottom - 2.2;
@@ -206,7 +224,7 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
   return p;
 }
 function spawn(g, p, kind, grp, area) {
-  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, ram: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0 };
+  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, ram: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0 };
   let best = -Infinity;
   if (!area) {   // the boss hall: the creatures stand far from the entrance and each other, the boss at the top
     const door = { x: W / 2, y: p.bottom - 1 };
@@ -279,8 +297,9 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
   const p = g.next;
   g.part = p; g.next = null; p.back.sealed = true; g.room = p.i; g.clean = true;
   g.parts = g.parts.filter((o) => o.i >= p.i - 1);
-  g.puffs = []; g.mines = []; g.fish = []; g.bolts = []; g.later = []; g.extra = 0;
-  Object.assign(g.me, { charge: 0, queue: 0, again: 0, still: 0 });
+  g.puffs = []; g.mines = []; g.fish = []; g.bolts = []; g.later = []; g.extra = 0; g.snare = null;
+  Object.assign(g.me, { charge: 0, queue: 0, again: 0, still: 0, spool: 0 });
+  if (g.act) { g.actReady = true; g.actFill = 1; g.actN = 0; g.events.push({ k: 'actready' }); }   // the act is ready at the start of every part
   seal(g); g.events.push({ k: 'seal', y: p.bottom }, { k: 'room', n: p.i });
 }
 function progress(g, dt) {
@@ -336,13 +355,16 @@ export function targets(g) {
   return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);
 }
-function shoot(g, f, dmg, big) {
-  const m = g.me, a = Math.atan2(f.y - m.y, f.x - m.x) + (big ? (g.rnd() - 0.5) * 0.5 : 0);
+function shoot(g, f, dmg, big, da) {   // da: the turn off the line to the mark, when the bow sets it
+  const m = g.me, a = Math.atan2(f.y - m.y, f.x - m.x) + (da !== undefined ? da : big ? (g.rnd() - 0.5) * 0.5 : 0), bow = big ? g.bow : '';
   m.dx = Math.cos(a); m.dy = Math.sin(a);
-  g.bolts.push({ x: m.x + m.dx * 0.4, y: m.y + m.dy * 0.4, vx: m.dx * RULES.bolt, vy: m.dy * RULES.bolt, to: f, dmg, big, how: big ? 'volley' : 'shot', left: big && form(g, 'bounce') ? POWER.bounces : 0, t: 0 });
+  const b = { x: m.x + m.dx * 0.4, y: m.y + m.dy * 0.4, vx: m.dx * RULES.bolt, vy: m.dy * RULES.bolt, to: f, dmg, big, how: big ? 'volley' : 'shot', left: big && form(g, 'bounce') ? POWER.bounces : 0, t: 0, go: 0 };
+  if (bow === 'shuttle') Object.assign(b, { pierce: 1, shuttle: 1, back: false, seen: new Set(), range: RULES.reach, life: 3.5, left: 0 });
+  else if (bow === 'needle') Object.assign(b, { pierce: 1, seen: new Set(), range: POWER.needleLen, life: 2.5, left: 0 });
+  else if (bow === 'shot') Object.assign(b, { range: POWER.shotR, straight: 1 });
+  g.bolts.push(b);
   g.events.push({ k: big ? 'volley' : 'shot', x: m.x, y: m.y });
 }
-
 // ---------- what the abilities do ----------
 const near = (g, x, y, r, skip) => g.foes.filter((f) => f !== skip && f.born <= 0 && f.hp > 0 && hyp(f.x - x, f.y - y) < r + f.r)
   .sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y));
@@ -386,10 +408,68 @@ function released(g, full) {   // the volley is let go
     g.puffs = [];
   }
 }
+// ---------- the act: ready at the start of a part, and again after two full charges ----------
+function unit(g) {   // a full charge has been spent (let go as a volley, or, without a volley, turned in at once)
+  if (!g.act || g.actReady) return;
+  if (++g.actN >= POWER.actNeed) { g.actN = 0; g.actReady = true; g.actFill = 1; g.events.push({ k: 'actready' }); }
+  else g.actFill = g.actN / POWER.actNeed;
+}
+export function act(g) {   // the screen calls it; true when it went off
+  if (!g.act || !g.actReady || g.over || g.pick) return false;
+  g.actReady = false; g.actN = 0; g.actFill = 0;
+  const m = g.me, R = POWER.push;
+  g.events.push({ k: 'act', id: g.act, x: m.x, y: m.y, r: R });
+  for (const f of g.foes) {
+    const d = hyp(f.x - m.x, f.y - m.y);
+    if (f.hp <= 0 || f.born > 0 || f.sleep || d >= R + f.r) continue;
+    hit(g, f, POWER.pushDmg, 'push');
+    if (f.hp <= 0 || f.kind === 'boss') continue;   // the boss is struck, not thrown, and keeps its wind
+    const ux = d > 0.01 ? (f.x - m.x) / d : 0, uy = d > 0.01 ? (f.y - m.y) / d : -1;
+    if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+    f.shove = { ux, uy, left: POWER.pushDist };
+    g.events.push({ k: 'shove', id: f.id, x: f.x, y: f.y, ax: ux, ay: uy });
+  }
+  for (const z of g.zones) if (!z.rev && hyp(z.x - m.x, z.y - m.y) < R + z.r) { z.rev = true; g.events.push({ k: 'reverse', x: z.x, y: z.y, r: z.r }); }   // what the creatures threw turns on them
+  return true;
+}
+function shoves(g, dt) {   // the thrown creatures slide; a rock, a gate or the edge stops them with a blow
+  for (const f of g.foes) {
+    const s = f.shove;
+    if (!s) continue;
+    let go = Math.min(s.left, POWER.pushDist / POWER.pushTime * dt), hitWall = false;
+    while (go > 1e-9 && !hitWall) {
+      const q = Math.min(go, 0.1), x = f.x + s.ux * q, y = f.y + s.uy * q;
+      if (x < f.r || x > W - f.r || y < g.lo + f.r || y > g.hi - f.r || g.rocks.some((k) => hyp(k.x - x, k.y - y) < k.r + f.r)) hitWall = true;
+      else { f.x = x; f.y = y; go -= q; s.left -= q; }
+    }
+    if (s.left < 1e-6 && !hitWall) f.shove = null;
+    if (!hitWall) continue;
+    f.shove = null; f.stun = POWER.pushStun;
+    g.events.push({ k: 'bump', id: f.id, x: f.x, y: f.y });
+    hit(g, f, POWER.pushBump, 'push');
+  }
+}
+function trap(g, dt) {   // the snare: the first creature to cross the ray gets the whole volley
+  const s = g.snare;
+  if (!s) return;
+  if ((s.t += dt) >= POWER.snareLife) { g.snare = null; g.events.push({ k: 'snareend' }); return; }
+  const cross = [];
+  for (const f of g.foes) {
+    if (f.hp <= 0 || f.born > 0 || f.sleep) continue;
+    const on = segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide;
+    if (!on) s.in.delete(f.id);
+    else if (!s.in.has(f.id)) { s.in.add(f.id); cross.push(f); }
+  }
+  if (!cross.length) return;
+  const f = cross.sort((a, b) => hyp(a.x - s.ax, a.y - s.ay) - hyp(b.x - s.ax, b.y - s.ay))[0];
+  g.snare = null; g.events.push({ k: 'trip', x: f.x, y: f.y });
+  hit(g, f, s.dmg, 'volley'); landed(g, f);
+}
 function powers(g, dt) {
   const m = g.me, P = POWER;
   g.rage = Math.max(0, g.rage - dt); g.mineT -= dt;
   for (const l of g.later) if ((l.t -= dt) <= 0) {
+    if (l.k === 'fan') fan(g);
     if (l.k === 'storm') for (const f of g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f))) zap(g, f, P.storm, { x: f.x + (g.rnd() - 0.5) * 2, y: Math.max(0, f.y - 5) });
   }
   g.later = g.later.filter((l) => l.t > 0);
@@ -436,6 +516,31 @@ function powers(g, dt) {
   });
 }
 
+function fan(g) {   // the shot: the whole volley at once, in a fan, close in
+  const m = g.me, t = targets(g)[0], n = m.size;
+  if (!t) return;
+  for (let i = 0; i < n; i++) shoot(g, t, RULES.volleyDmg * POWER.shot, true, n > 1 ? (i / (n - 1) - 0.5) * POWER.shotFan + (g.rnd() - 0.5) * 0.06 : 0);
+}
+function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the shuttle's out and back
+  const m = g.me, x = b.x, y = b.y;
+  if (b.back) {
+    const d = hyp(m.x - b.x, m.y - b.y);
+    if (d < 0.45) { b.done = true; return; }
+    b.vx = (m.x - b.x) / d * RULES.bolt; b.vy = (m.y - b.y) / d * RULES.bolt;
+  }
+  const step = Math.min(RULES.bolt * dt, b.back ? Infinity : b.range - b.go);
+  const l = hyp(b.vx, b.vy) || 1;
+  b.x += b.vx / l * step; b.y += b.vy / l * step; b.go += step;
+  for (const f of g.foes) if (f.hp > 0 && f.born <= 0 && !b.seen.has(f.id) && segDist(f.x, f.y, x, y, b.x, b.y) < f.r + 0.12) {
+    b.seen.add(f.id);
+    hit(g, f, b.dmg, b.how); landed(g, f);
+  }
+  if (b.back) { if (b.t > b.life) b.done = true; return; }
+  const stop = b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y) || b.go >= b.range - 1e-9;
+  if (!stop) return;
+  if (b.shuttle) { b.back = true; b.seen = new Set(); g.events.push({ k: 'back', x: b.x, y: b.y }); } else b.done = true;
+}
+
 // ---------- the diver ----------
 function diver(g, dx, dy, dt) {
   const m = g.me, l = hyp(dx, dy);
@@ -456,25 +561,48 @@ function diver(g, dx, dy, dt) {
     m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
     m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0));
     if (rank(g, 'trail') && awake(g) && (g.puffD += way) > 0.42) { g.puffD = 0; g.puffs.push({ x: m.x, y: m.y, t: 0, r: by(g, 'trail', POWER.puff), life: by(g, 'trail', POWER.puffLife) }); }
-    if (was < 1 && m.charge >= 1) g.events.push({ k: 'full', x: m.x, y: m.y });
+    if (was < 1 && m.charge >= 1) {
+      g.events.push({ k: 'full', x: m.x, y: m.y });
+      if (g.bow && !BOWS[g.bow].volley) { m.charge = 0; released(g, true); unit(g); }   // no volley: the charge is turned in at once
+    }
+    m.spool = 0;
+    if (g.bow === 'stride') {
+      m.shot = Math.max(0, m.shot - dt);
+      if (m.shot <= 0) { const t = targets(g); if (t.length) { shoot(g, t[0], RULES.dmg * POWER.stride, false); m.shot = POWER.strideEvery; } }
+    }
   } else {
     if (m.moving) { m.moving = false; m.shot = RULES.aim; }
     m.still += dt;
-    const seen = targets(g);
+    const seen = targets(g), volley = !g.bow || BOWS[g.bow].volley;
     if (seen.length) {
-      if (m.charge >= RULES.chargeMin) {
+      if (volley && m.charge >= RULES.chargeMin && (g.bow !== 'shot' || hyp(seen[0].x - m.x, seen[0].y - m.y) - seen[0].r < POWER.shotR)) {
         const full = m.charge >= 1;
-        m.queue = m.size = Math.round(m.charge * (RULES.volley + (rank(g, 'swarm') ? by(g, 'swarm', POWER.swarm) : 0)));
+        m.sum = Math.round(m.charge * (RULES.volley + (rank(g, 'swarm') ? by(g, 'swarm', POWER.swarm) : 0)));
+        m.queue = m.size = g.bow === 'needle' ? 1 : m.sum;
         m.charge = 0; m.gap = 0; m.again = 0;
         released(g, full);
+        if (full) unit(g);
+        if (g.bow === 'shot') { m.queue = 0; g.events.push({ k: 'volley', x: m.x, y: m.y }); fan(g); if (m.again) { m.again = 0; g.later.push({ t: 0.25, k: 'fan' }); } }
+        else if (g.bow === 'snare') {
+          m.queue = 0; m.again = 0;
+          const t = seen[0], a = Math.atan2(t.y - m.y, t.x - m.x), d = hyp(t.x - m.x, t.y - m.y) + POWER.snareLen;
+          const ax = m.x - Math.cos(a) * POWER.snareBack, ay = m.y - Math.sin(a) * POWER.snareBack, bx = m.x + Math.cos(a) * d, by = m.y + Math.sin(a) * d;
+          g.snare = { ax, ay, bx, by, t: 0, dmg: RULES.volleyDmg * m.sum * POWER.snare, in: new Set() };   // a creature already standing in the ray trips it too
+          g.events.push({ k: 'snare', ax: g.snare.ax, ay: g.snare.ay, bx: g.snare.bx, by: g.snare.by });
+        }
       }
       if (m.queue > 0) {
         m.gap -= dt;
         if (m.gap <= 0) {
-          shoot(g, seen[m.queue % Math.min(3, seen.length)], RULES.volleyDmg, true); m.queue--; m.gap = 0.045; m.shot = RULES.every * 0.7;
+          const dmg = RULES.volleyDmg * (g.bow === 'needle' ? m.sum * POWER.needle : g.bow === 'shuttle' ? POWER.shuttle : 1);
+          shoot(g, seen[g.bow === 'needle' ? 0 : m.queue % Math.min(3, seen.length)], dmg, true, g.bow === 'needle' ? 0 : undefined); m.queue--; m.gap = 0.045; m.shot = RULES.every * 0.7;
           if (!m.queue && m.again) { m.again = 0; m.queue = m.size; m.gap = 0.25; }
         }
-      } else if ((m.shot -= dt) <= 0) { shoot(g, seen[0], RULES.dmg, false); m.shot = RULES.every; }
+      } else if (g.bow === 'stride') m.shot = Math.max(0.05, m.shot - dt);
+      else if ((m.shot -= dt) <= 0) {
+        shoot(g, seen[0], RULES.dmg * (g.bow === 'spool' ? POWER.spoolDmg : 1), false);
+        if (g.bow === 'spool') { m.shot = Math.max(POWER.spoolMin, RULES.every / (1 + m.spool * POWER.spoolStep)); m.spool = Math.min(POWER.spoolMax, m.spool + 1); } else m.shot = RULES.every;
+      }
     } else m.shot = Math.max(0.05, m.shot - dt);
   }
   // no resting place: a bubble swells under a diver who stands still, and bursts
@@ -543,6 +671,8 @@ function creature(g, f, dt) {
   f.flash = Math.max(0, f.flash - dt);
   if (f.born > 0) { f.born -= dt; return; }
   if (f.sleep) return;
+  if (f.stun > 0) { f.stun -= dt; return; }
+  if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
   f.wait -= dt;
   const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats;   // no attack begins from beyond the screen
@@ -599,6 +729,7 @@ export function step(g, dx, dy, dt) {
   for (const f of g.foes) if (f.sleep && hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.wake) wake(g, f.grp);
   diver(g, dx, dy, dt);
   powers(g, dt);
+  shoves(g, dt);
   for (const f of g.foes) if (f.hp > 0) creature(g, f, dt);
   for (const f of g.foes) if (f.act !== 'go') {
     for (const o of g.foes) if (o.id > f.id && o.act !== 'go') {
@@ -609,26 +740,29 @@ export function step(g, dx, dy, dt) {
   }
   for (const z of g.zones) if ((z.t += dt) >= z.full) {
     z.done = true; g.events.push({ k: 'pop', x: z.x, y: z.y, r: z.r });
-    if (hyp(g.me.x - z.x, g.me.y - z.y) < z.r) hurtMe(g, 'clam');
+    if (z.rev) blast(g, z.x, z.y, z.r, POWER.pushTurn, 'push');   // turned by the push: it bursts on the creatures
+    else if (hyp(g.me.x - z.x, g.me.y - z.y) < z.r) hurtMe(g, 'clam');
   }
   for (const b of g.bolts) {
     b.t += dt;
-    if (b.to.hp > 0) {   // bends a little towards its mark
+    if (b.pierce) { flight(g, b, dt); if (!b.back && b.t > b.life) b.done = true; continue; }
+    if (b.to.hp > 0 && !b.straight) {   // bends a little towards its mark
       const a = Math.atan2(b.to.y - b.y, b.to.x - b.x), c = Math.atan2(b.vy, b.vx), e = Math.atan2(Math.sin(a - c), Math.cos(a - c)), n = c + clamp(e, -7 * dt, 7 * dt);
       b.vx = Math.cos(n) * RULES.bolt; b.vy = Math.sin(n) * RULES.bolt;
     }
     const x = b.x, y = b.y;
-    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.go += RULES.bolt * dt;
     const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && segDist(o.x, o.y, x, y, b.x, b.y) < o.r + 0.12);
     if (f) {
       hit(g, f, b.dmg, b.how);
       if (b.how === 'volley') landed(g, f);
       const on = b.left > 0 && near(g, f.x, f.y, POWER.bounceR, f)[0];
-      if (on) { const a = Math.atan2(on.y - f.y, on.x - f.x), d = f.r + 0.2; g.events.push({ k: 'bounce', x: f.x, y: f.y }); g.bolts.push({ ...b, x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, vx: Math.cos(a) * RULES.bolt, vy: Math.sin(a) * RULES.bolt, to: on, left: b.left - 1, t: 0 }); }
+      if (on) { const a = Math.atan2(on.y - f.y, on.x - f.x), d = f.r + 0.2; g.events.push({ k: 'bounce', x: f.x, y: f.y }); g.bolts.push({ ...b, x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, vx: Math.cos(a) * RULES.bolt, vy: Math.sin(a) * RULES.bolt, to: on, left: b.left - 1, t: 0, go: 0 }); }
       b.done = true;
     }
-    else if (b.t > 2 || b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y)) b.done = true;
+    else if (b.t > 2 || (b.range && b.go >= b.range) || b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y)) b.done = true;
   }
+  trap(g, dt);
   g.foes = g.foes.filter((f) => f.hp > 0); g.bolts = g.bolts.filter((b) => !b.done); g.zones = g.zones.filter((z) => !z.done);
   progress(g, dt);
 }
@@ -710,7 +844,30 @@ function route(g, n, d, m) {   // the farthest point of the way down the field t
   }
   return best || first || m;
 }
-export function bot(name, cards = 'focus') {
+// what each bow wants from the next place to stop at: the needle a line of two, the shuttle the far side of the pack, the shot a creature at arm's length
+function taste(g, bow, q) {
+  const m = g.me, live = g.foes.filter((o) => !o.sleep && o.born <= 0).sort((a, b) => hyp(a.x - q.x, a.y - q.y) - hyp(b.x - q.x, b.y - q.y));
+  if (!live.length) return 0;
+  const t = live[0], d = hyp(t.x - q.x, t.y - q.y) || 1;
+  if (bow === 'needle') {
+    const bx = q.x + (t.x - q.x) / d * 12, by = q.y + (t.y - q.y) / d * 12;
+    return Math.min(2, live.slice(1).filter((o) => segDist(o.x, o.y, q.x, q.y, bx, by) < o.r + 0.1 && hyp(o.x - q.x, o.y - q.y) < RULES.reach).length) * 2.5;
+  }
+  if (bow === 'shuttle') {
+    const cx = live.reduce((a, o) => a + o.x, 0) / live.length, cy = live.reduce((a, o) => a + o.y, 0) / live.length, ux = cx - m.x, uy = cy - m.y, l = hyp(ux, uy) || 1;
+    return hyp(q.x - cx, q.y - cy) < 4.5 && ((q.x - cx) * ux + (q.y - cy) * uy) / l > 0.5 ? 2.5 : 0;
+  }
+  if (bow === 'shot') return Math.max(0, 1 - Math.abs(d - t.r - 2) / 1.2) * 2.5;
+  return 0;
+}
+// the act, pressed the way a player does: when two creatures are at her or a boss, a pop is about to burst, or she is nearly down
+export function reflex(g) {
+  if (!g.actReady) return;
+  const m = g.me, R = POWER.push, n = g.foes.filter((f) => !f.sleep && f.born <= 0 && hyp(f.x - m.x, f.y - m.y) < R - 0.3).length;
+  const pop = g.zones.some((z) => !z.rev && z.full - z.t < 0.6 && hyp(z.x - m.x, z.y - m.y) < R);
+  if (n >= 2 || (n >= 1 && m.hp <= 2) || pop || g.foes.some((f) => f.kind === 'boss' && !f.sleep && hyp(f.x - m.x, f.y - m.y) < 3.2)) act(g);
+}
+export function bot(name, cards = 'focus', bow = '') {
   let goal = null, react = 0, hold = 0, fld = null, mark = { x: 0, y: 0, t: 0 }, shake = 0, sa = 0;
   const go = (g, key, x, y, stop) => {   // a step along the way to a point; null when it is reached
     const m = g.me, n = navOf(g.part);
@@ -767,11 +924,11 @@ export function bot(name, cards = 'focus') {
       const f = g.foes.reduce((b, o) => (!b || hyp(o.x - m.x, o.y - m.y) < hyp(b.x - m.x, b.y - m.y) ? o : b), null);
       return (f && go(g, 'foe' + f.id + ':' + Math.round(f.x) + ':' + Math.round(f.y), f.x, f.y, 1)) || [0, 0];
     }
-    if (!awake(g)) return [0, 0];   // a sleeping group in sight: stand and shoot
+    if (!awake(g) && bow !== 'stride') return [0, 0];   // a sleeping group in sight: stand and shoot (the stride bow does not shoot standing)
     if (goal) {
       const dx = goal.x - m.x, dy = goal.y - m.y;
       if (hyp(dx, dy) > 0.2 && (goal.t -= dt) > 0) return [dx, dy];
-      goal = null; hold = 0.5 + (g.own.swarm || 0) * 0.15;
+      goal = null; hold = bow === 'stride' ? 0 : bow === 'spool' ? 2.2 : 0.5 + (g.own.swarm || 0) * 0.15;
       return [0, 0];
     }
     if (hold > 0) return [0, 0];
@@ -785,6 +942,7 @@ export function bot(name, cards = 'focus') {
       for (const o of g.foes) if (!o.sleep) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 3.2 : 1.6) - hyp(o.x - q.x, o.y - q.y));
       if (g.foes.some((o) => !o.sleep && hyp(o.x - q.x, o.y - q.y) <= RULES.reach && clear(g, q.x, q.y, o.x, o.y))) v += 2;
       v += Math.min(1, way / RULES.chargeRun) * 2.5;
+      if (bow) v += taste(g, bow, q);
       for (const o of g.foes) if (!o.sleep && segDist(o.x, o.y, m.x, m.y, q.x, q.y) < RULES.close) { v += 1; break; }   // past a creature: that is where the charge is
       if (v > n) { n = v; top = q; }
     }
@@ -815,10 +973,11 @@ export function picker(how) {
     return g.pick.reduce((b, c, i) => (worth(c) > worth(g.pick[b]) ? i : b), 0);
   };
 }
-export function play(name, cards, seed, limit = 1200) {
-  const g = create(seed), b = bot(name, cards), p = picker(cards), dt = 1 / 60;
+export function play(name, cards, seed, limit = 1200, kit = {}) {
+  const g = create(seed, 0, null, kit), b = bot(name, cards, g.bow), p = picker(cards), dt = 1 / 60;
   while (!g.over && g.t < limit) {
     if (g.pick) choose(g, p(g));
+    if (g.act) reflex(g);
     const [x, y] = b(g, dt); step(g, x, y, dt); g.events.length = 0;
   }
   return g;

@@ -1,0 +1,347 @@
+{
+ "play/focus/1": {
+  "over": "lost",
+  "t": 170.8667,
+  "room": 8,
+  "hits": 11,
+  "hp": 0,
+  "x": 3.947,
+  "y": -214.928,
+  "dealt": {
+   "burn": 1109.72,
+   "volley": 762.88,
+   "shot": 64.2,
+   "steam": 148.6
+  }
+ },
+ "play/focus/2": {
+  "over": "lost",
+  "t": 176.8667,
+  "room": 8,
+  "hits": 11,
+  "hp": 0,
+  "x": 6.709,
+  "y": -221.887,
+  "dealt": {
+   "volley": 799.24,
+   "shot": 50.4,
+   "boom": 1267.71,
+   "bite": 332.2
+  }
+ },
+ "play/focus/3": {
+  "over": "lost",
+  "t": 267.25,
+  "room": 9,
+  "hits": 8,
+  "hp": 0,
+  "x": 5.127,
+  "y": -250.141,
+  "dealt": {
+   "volley": 1239.36,
+   "shot": 171.22,
+   "ice": 289.36,
+   "spark": 896.29,
+   "burn": 323.99,
+   "steam": 92.83
+  }
+ },
+ "play/focus/4": {
+  "over": "won",
+  "t": 252.5,
+  "room": 9,
+  "hits": 10,
+  "hp": 2,
+  "x": 7.162,
+  "y": -257.918,
+  "dealt": {
+   "volley": 1303.5,
+   "shot": 104.7,
+   "boom": 1486.65,
+   "bite": 672.14,
+   "spark": 49.56
+  }
+ },
+ "play/focus/5": {
+  "over": "won",
+  "t": 206.7,
+  "room": 9,
+  "hits": 10,
+  "hp": 2,
+  "x": 6.671,
+  "y": -242.598,
+  "dealt": {
+   "volley": 774.398,
+   "bite": 1300.082,
+   "shot": 71.82,
+   "spark": 1111.54,
+   "ice": 250.56
+  }
+ },
+ "play/focus/6": {
+  "over": "lost",
+  "t": 187.4333,
+  "room": 8,
+  "hits": 10,
+  "hp": 0,
+  "x": 4.473,
+  "y": -209.721,
+  "dealt": {
+   "volley": 996.02,
+   "shot": 88.55,
+   "burn": 831.1,
+   "steam": 315.38,
+   "ice": 42.5
+  }
+ },
+ "circle/any/1": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 0,
+  "hp": 6,
+  "x": 3.558,
+  "y": -10.292,
+  "dealt": {
+   "shot": 1.5,
+   "burn": 6,
+   "volley": 22.5
+  }
+ },
+ "circle/any/2": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 0,
+  "hp": 6,
+  "x": 4.241,
+  "y": -10.642,
+  "dealt": {
+   "shot": 1.5,
+   "boom": 6.3,
+   "volley": 22.2
+  }
+ },
+ "circle/any/3": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 0,
+  "hp": 6,
+  "x": 7.528,
+  "y": -4.127,
+  "dealt": {
+   "shot": 1.5,
+   "volley": 28.5
+  }
+ },
+ "circle/any/4": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 2,
+  "hp": 4,
+  "x": 7.815,
+  "y": -4.918,
+  "dealt": {
+   "shot": 3,
+   "volley": 18.9,
+   "spark": 8.1
+  }
+ },
+ "circle/any/5": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 1,
+  "hp": 5,
+  "x": 4.252,
+  "y": -10.655,
+  "dealt": {
+   "shot": 1.5,
+   "volley": 19.5,
+   "spark": 9
+  }
+ },
+ "circle/any/6": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 0,
+  "hp": 6,
+  "x": 7.975,
+  "y": -8.651,
+  "dealt": {
+   "shot": 7.5,
+   "volley": 22.5
+  }
+ },
+ "stand/focus/1": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "stand/focus/2": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "stand/focus/3": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "stand/focus/4": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "stand/focus/5": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "stand/focus/6": {
+  "over": "",
+  "t": 400.0167,
+  "room": 0,
+  "hits": 5,
+  "hp": 1,
+  "x": 5,
+  "y": -2.2,
+  "dealt": {
+   "shot": 30
+  }
+ },
+ "play/any/1": {
+  "over": "won",
+  "t": 257.6667,
+  "room": 9,
+  "hits": 11,
+  "hp": 1,
+  "x": 2.659,
+  "y": -249.879,
+  "dealt": {
+   "volley": 1359.878,
+   "burn": 1604.26,
+   "shot": 102.99,
+   "boom": 238.612,
+   "steam": 655.46
+  }
+ },
+ "play/any/2": {
+  "over": "lost",
+  "t": 144.45,
+  "room": 6,
+  "hits": 11,
+  "hp": 0,
+  "x": 5.035,
+  "y": -172.973,
+  "dealt": {
+   "volley": 556.7,
+   "shot": 48.3,
+   "boom": 490.2,
+   "spark": 273.7
+  }
+ },
+ "play/any/3": {
+  "over": "lost",
+  "t": 269.15,
+  "room": 9,
+  "hits": 12,
+  "hp": 0,
+  "x": 8.427,
+  "y": -250.674,
+  "dealt": {
+   "volley": 1749.262,
+   "shot": 122.16,
+   "burn": 680.9,
+   "bite": 391.69,
+   "steam": 643.63
+  }
+ },
+ "play/any/4": {
+  "over": "lost",
+  "t": 211.3667,
+  "room": 8,
+  "hits": 11,
+  "hp": 0,
+  "x": 3.55,
+  "y": -231.218,
+  "dealt": {
+   "volley": 900.12,
+   "spark": 562.14,
+   "shot": 99.65,
+   "burn": 512.58,
+   "steam": 165.34,
+   "bite": 103.37
+  }
+ },
+ "play/any/5": {
+  "over": "lost",
+  "t": 198.9667,
+  "room": 8,
+  "hits": 12,
+  "hp": 0,
+  "x": 3.748,
+  "y": -216.718,
+  "dealt": {
+   "volley": 807.42,
+   "spark": 1100.26,
+   "shot": 80.14,
+   "bite": 238.22
+  }
+ },
+ "play/any/6": {
+  "over": "won",
+  "t": 298.1167,
+  "room": 9,
+  "hits": 13,
+  "hp": 3,
+  "x": 7.598,
+  "y": -246.395,
+  "dealt": {
+   "volley": 1444.338,
+   "shot": 125.84,
+   "burn": 1833.752,
+   "steam": 464.66,
+   "ice": 215.44,
+   "spark": 181.17
+  }
+ }
+}
