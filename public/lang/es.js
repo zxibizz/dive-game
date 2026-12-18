@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "La carga se llena {0} veces más rápido",
   "act.hint": "Tap — push",
   "meta.pick": "Elige uno",
-  "meta.deed.l": "Reto: {0} — abierto: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "otra elección",
   "meta.slot": "+1 hueco",
   "meta.kind.bow": "Pieza",

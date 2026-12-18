@@ -162,7 +162,7 @@ export default {
   "p.crank.d": "The charge builds {0} times as fast",
   "act.hint": "Tap — push",
   "meta.pick": "Pick one",
-  "meta.deed.l": "Deed: {0} — opened: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "one more pick",
   "meta.slot": "+1 slot",
   "meta.kind.bow": "Part",

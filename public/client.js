@@ -133,10 +133,11 @@ function push() {
 }
 
 // ---------- the game ----------
-let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0;
+let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0, counted = false;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
-const show = (...ids) => { for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
+const btn = $('act');   // the push button: hidden on every other screen, the battle shows it again
+const show = (...ids) => { btn.hidden = true; for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
 const kit = () => {   // the profile's kit; ?bow=, ?act=, ?talis=a,b and ?vows=a,b are for checks
   const k = kitOf(P);
   if (ask.has('bow')) k.bow = ask.get('bow');
@@ -151,7 +152,7 @@ function start() {
   cam.set = false;
   checking = CHECKS.some((k) => ask.has(k));   // a run set up by the address is not a record
   auto = ask.has('bot') ? bot(ask.get('bot'), 'focus', g.bow) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
-  hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
+  counted = false; hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
   quality.reset(); cards();
 }
 function cards() {
@@ -182,7 +183,6 @@ function hud() {
   $('build').innerHTML = ownHtml(g);
 }
 // ---------- the push: the button, a second finger, a short touch, the space bar ----------
-const btn = $('act');
 btn.innerHTML = bowIcon('push');
 let readyWas = false;
 const blink = (cls) => { btn.classList.remove(cls); void btn.offsetWidth; btn.classList.add(cls); };
@@ -339,6 +339,7 @@ function homeRows() {
 }
 function showHome() {
   mode = 'home'; g = null; hidePlaque(); hint1 = null; show('home');
+  $('home').querySelector('[data-t=how]').hidden = P.runs > 0;
   $('best').textContent = P.wins ? `${t('wins')}: ${P.wins}` : P.best ? `${t('best')}: ${P.best} / ${ROOMS.length}` : '';
   bows(); homeRows();
   updateHome();
@@ -399,13 +400,14 @@ function finish() {
   const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1, before = P;
   mode = 'end'; lift(); hidePlaque();
   let news = [];
-  if (!checking) { const r = settle(P, g, Math.random); P = r.p; news = r.deeds; commit(); }
+  if (!checking && !counted) { counted = true; const r = settle(P, g, Math.random); P = r.p; news = r.deeds; commit(); }
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = partsChips(g, bowIcon, bowName, BOW_TINT[g.bow || '']) + ownHtml(g);
   $('endD').textContent = `${t('damage')}: ${Object.entries(g.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${t(DMG_NAME[k] || 'd.shot')} ${Math.round(v / sum * 100)}%`).join(', ')}`;
   const prize = (id) => (id === 'pick' || (id === 'cap' && before.cap >= CAP_MAX) || before.open.includes(id) ? t('meta.more') : id === 'cap' ? t('meta.slot') : itemOf(id).name);
-  $('endDeeds').innerHTML = news.map((d) => `<p>${sub(t('meta.deed.l'), deedName(d), prize(DEED_PRIZE[d]))}</p>`).join('');
+  $('endDeeds').innerHTML = news.map((d) => { const [ic, tint] = prizeIcon(DEED_PRIZE[d]), line = sub(t('meta.deed.l'), deedName(d), prize(DEED_PRIZE[d])); return `<p style="--c:${tint}" title="${line}"><span class="ti">${ic}</span><span class="tx">${line}</span></p>`; }).join('');
+  $('endD').hidden = !!P.choice;
   const pk = $('endPick'); pk.hidden = !P.choice; $('endScroll').scrollTop = 0;
   taking = false;
   if (P.choice) showChoice($('endChs'), () => {});
@@ -415,8 +417,12 @@ let from = 'play';
 function pause() { if ((mode === 'play' && !g.over) || mode === 'pick') { from = mode; mode = 'pause'; lift(); btn.hidden = true; hidePlaque(); $('pauseB').innerHTML = kitPauseHtml(g) + partsPauseHtml(g, bowIcon, bowName, bowText, BOW_TINT[g.bow || '']) + pauseHtml(g); $('pause').hidden = false; } }
 on('btnPause', pause); on('btnPickPause', pause);
 on('btnResume', () => { mode = from; $('pause').hidden = true; });
-on('btnHome', showHome); on('btnEndHome', showHome);
-on('btnPlay', start); on('btnAgain', start); on('btnEndAgain', start);
+function leave(next) {   // out of the pause: a run that got to the second part is counted as lost, once, and its choice waits at home
+  if (g && !checking && !counted && g.part.i >= 1) { counted = true; const r = settle(P, g, Math.random); P = r.p; commit(); }
+  next();
+}
+on('btnHome', () => leave(showHome)); on('btnEndHome', showHome);
+on('btnPlay', start); on('btnAgain', () => leave(start)); on('btnEndAgain', start);
 const langs = langSheet({ beforeReload: () => save(SAVE_KEY, progress) });
 const sets = settingsSheet(settings, { save: saveSettings });
 on('btnLang', () => langs.open());

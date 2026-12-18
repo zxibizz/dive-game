@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "La carica si riempie {0} volte più in fretta",
   "act.hint": "Tap — push",
   "meta.pick": "Scegline uno",
-  "meta.deed.l": "Impresa: {0} — aperto: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "un'altra scelta",
   "meta.slot": "+1 posto",
   "meta.kind.bow": "Pezzo",

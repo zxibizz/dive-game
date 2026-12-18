@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "充電が {0} 倍の速さでたまる",
   "act.hint": "Tap — push",
   "meta.pick": "ひとつ選ぶ",
-  "meta.deed.l": "課題: {0} — 解放: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "選択がもう1つ",
   "meta.slot": "スロット+1",
   "meta.kind.bow": "パーツ",

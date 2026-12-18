@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "Заряд копится в {0} раза быстрее",
   "act.hint": "Коснись — толчок",
   "meta.pick": "Выбери одно",
-  "meta.deed.l": "Дело: {0} — открыто: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "ещё выбор",
   "meta.slot": "+1 гнездо",
   "meta.kind.bow": "Деталь",

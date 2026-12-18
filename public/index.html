@@ -96,11 +96,11 @@
   @media (max-height: 700px) { #home h1, #home .mid p[data-t=how] { display: none; } #title { width: 112px; margin: 0 0 -2vh; } #home .mid { gap: 8px; } #bowD { font-size: 14px; min-height: 3em; } #bowD b { font-size: 16px; } .cta { width: 84px; height: 84px; } }
   #end .card { max-height: calc(var(--app-h, 100dvh) - var(--top, 0px) - var(--bottom, 0px) - 16px); width: min(380px, 100%); }
   #endScroll { align-self: stretch; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 0; padding: 2px; touch-action: pan-y; }
-  #end h3 { margin: 4px 0 8px; font-size: 20px; text-align: center; } #endDeeds { display: grid; gap: 4px; } #endDeeds p { font-size: 14px; font-weight: 700; color: #7a4d00; background: #ffe9a8; border-radius: 10px; padding: 5px 10px; margin: 0; }
+  #end h3 { margin: 4px 0 8px; font-size: 20px; text-align: center; } #endDeeds { display: grid; gap: 4px; align-self: stretch; } #endDeeds p { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: #7a4d00; background: #ffe9a8; border-radius: 10px; padding: 3px 10px; margin: 0; min-width: 0; } #endDeeds .ti { flex: none; color: #7a4d00; } #endDeeds .ti svg { width: 22px; height: 22px; display: block; } #endDeeds .tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } #endD[hidden] { display: none; } #end h3 { margin: 0 0 6px; }
   #endPick { align-self: stretch; } #endPick[hidden] { display: none; } .chs { display: grid; gap: 8px; }
-  .ch { display: flex; gap: 12px; align-items: center; text-align: left; padding: 9px 12px; border-radius: 16px; background: #2c4a2a; color: #fff; border: 3px solid var(--c); box-shadow: 0 0 0 2px #2a1a10, 0 4px 0 2px #2a1a10; min-height: 64px; transition: transform .15s, opacity .25s; }
-  .ch .ic { flex: none; color: var(--c); display: grid; place-items: center; width: 44px; } .ch .ic svg { width: 40px; height: 40px; } .ch .tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ch small { font-size: 11px; font-weight: 800; color: var(--c); text-transform: uppercase; letter-spacing: .05em; }
-  .ch b { font-size: 17px; line-height: 1.15; } .ch .rl { font-size: 13.5px; line-height: 1.25; opacity: .92; } .ch .rl b.n, .ch .rl .n { font-size: inherit; color: #1c2a14; background: var(--c); border-radius: 5px; padding: 0 4px; }
+  .ch { display: flex; gap: 12px; align-items: center; text-align: left; padding: 6px 10px; border-radius: 16px; background: #2c4a2a; color: #fff; border: 3px solid var(--c); box-shadow: 0 0 0 2px #2a1a10, 0 4px 0 2px #2a1a10; min-height: 58px; transition: transform .15s, opacity .25s; }
+  .ch .ic { flex: none; color: var(--c); display: grid; place-items: center; width: 44px; } .ch .ic svg { width: 36px; height: 36px; } .ch .tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ch small { font-size: 11px; font-weight: 800; color: var(--c); text-transform: uppercase; letter-spacing: .05em; }
+  .ch b { font-size: 16px; line-height: 1.15; } .ch .rl { font-size: 12.5px; line-height: 1.25; opacity: .92; } .ch .rl b.n, .ch .rl .n { font-size: inherit; color: #1c2a14; background: var(--c); border-radius: 5px; padding: 0 4px; }
   .ch:active { transform: translateY(3px); } .ch.took { transform: scale(1.04); box-shadow: 0 0 0 2px #2a1a10, 0 0 24px 2px var(--c); background: #3f6b34; animation: took .5s ease-out; } .ch.took .rl { color: #fff; font-weight: 800; opacity: 1; } .ch.gone { opacity: .0; transform: scale(.92); pointer-events: none; } .ch.no { border-style: dashed; }
   @keyframes took { 0% { transform: scale(1); } 35% { transform: scale(1.1); } 100% { transform: scale(1.04); } }
   .msheet .card { width: min(380px, 100%); gap: 10px; } .msheet h3 { margin: 0; font-size: 19px; color: var(--ink); } .msheet .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; align-self: stretch; font-weight: 800; font-size: 19px; }
@@ -117,7 +117,7 @@
   @keyframes bb { 0% { opacity: 0; transform: translateY(8px) scale(.5); } 20% { opacity: 1; transform: translateY(0) scale(1.1); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
   #flash { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(circle at 50% 55%, rgba(255, 244, 200, .85), rgba(255, 210, 120, .35) 55%, transparent 80%); animation: flash .55s ease-out forwards; } #flash[hidden] { display: none; } @keyframes flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
   #plaque .tb { display: flex; align-items: center; gap: 10px; } #plaque .tb svg { width: 32px; height: 32px; }
-  @media (max-height: 700px) { #end h2 { font-size: 24px; } #endD { display: none; } #endScroll { gap: 6px; } #endDeeds p { font-size: 12.5px; padding: 3px 8px; } #end .card { padding: 14px 16px; gap: 8px; } #end .ob { width: 48px; height: 48px; } #end .cta { width: 76px; height: 76px; } }
+  @media (max-height: 700px) { #end h2 { font-size: 24px; } #endD { display: none; } #endScroll { gap: 5px; } #endDeeds p { font-size: 12.5px; padding: 2px 8px; } #end h3 { display: none; } .chs { gap: 6px; } #end .card { padding: 14px 16px; gap: 8px; } #end .ob { width: 48px; height: 48px; } #end .cta { width: 76px; height: 76px; } }
   @media (max-height: 700px) { .msc { max-height: calc(var(--app-h, 100dvh) - var(--top, 0px) - var(--bottom, 0px) - 235px); } .rule { min-height: 3.4em; font-size: 13px; } .rule b { font-size: 15px; } .msheet .card { padding: 14px 16px; gap: 8px; } }
   .mb { white-space: nowrap; } @media (max-width: 400px) { .mb { font-size: 15px; padding: 0 8px; gap: 5px; } }
   @media (max-height: 700px) { .tt { min-height: 74px; } .tt svg { width: 30px; height: 30px; } }
@@ -182,8 +182,8 @@
       <p class="num" id="endS"></p>
       <div class="row" id="endB"></div>
       <p id="endD"></p>
-      <div id="endDeeds"></div>
       <div id="endPick" hidden><h3 data-t="meta.pick"></h3><div class="chs" id="endChs"></div></div>
+      <div id="endDeeds"></div>
     </div>
     <div class="acts">
       <button class="ob" id="btnEndHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>

@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "Die Ladung füllt sich {0}-mal so schnell",
   "act.hint": "Tap — push",
   "meta.pick": "Wähle eins",
-  "meta.deed.l": "Aufgabe: {0} — geöffnet: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "noch eine Wahl",
   "meta.slot": "+1 Platz",
   "meta.kind.bow": "Teil",

@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "蓄力速度是原来的 {0} 倍",
   "act.hint": "Tap — push",
   "meta.pick": "选一个",
-  "meta.deed.l": "任务：{0} — 已解锁：{1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "再选一次",
   "meta.slot": "栏位 +1",
   "meta.kind.bow": "部件",

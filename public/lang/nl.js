@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "De lading vult {0} keer zo snel",
   "act.hint": "Tap — push",
   "meta.pick": "Kies er een",
-  "meta.deed.l": "Opdracht: {0} — geopend: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "nog een keuze",
   "meta.slot": "+1 plek",
   "meta.kind.bow": "Onderdeel",

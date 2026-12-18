@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "Şarj {0} kat hızlı dolar",
   "act.hint": "Tap — push",
   "meta.pick": "Birini seç",
-  "meta.deed.l": "Görev: {0} — açıldı: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "bir seçim daha",
   "meta.slot": "+1 yuva",
   "meta.kind.bow": "Parça",

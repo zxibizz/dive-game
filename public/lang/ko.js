@@ -161,7 +161,7 @@ export default {
   "p.crank.d": "충전이 {0}배 빨리 찬다",
   "act.hint": "Tap — push",
   "meta.pick": "하나 고르기",
-  "meta.deed.l": "과제: {0} — 열림: {1}",
+  "meta.deed.l": "{0} → {1}",
   "meta.more": "선택 한 번 더",
   "meta.slot": "칸 +1",
   "meta.kind.bow": "부품",
