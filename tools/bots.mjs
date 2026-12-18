@@ -1,14 +1,16 @@
+// talis / vows: the plain crossbow with the push, cards `focus` and `any`, the same seeds with and without each talisman (price: the mean parts must not drop, and not rise more than 1.0 per price) or each vow (must drop); meta: a campaign of runs with the meta, how many it takes to open everything.
 // How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways] [row]   (ways: a row for every way with the plain bow and two parts, with the push; links: the same for every pair of a link and a line of the best single way beside it)
-import { BOWS, LINKS, PARTS, POWER, READY, fits, play } from '../public/sim.js';
+import { BOWS, LINKS, PARTS, POWER, READY, TALIS, VOWS, fits, play } from '../public/sim.js';
+import { fresh, kitOf, settle, pickOpen, wear, pickBow, vow, deal, DEED_IDS, BOW_IDS, TALIS_IDS } from '../public/meta.js';
 const n = Number(process.argv[2]) || 20, what = process.argv[3] || 'players', only = process.argv[4];   // only: one row of `bows`, like shuttle+push
 if (process.env.POW) Object.assign(POWER, JSON.parse(process.env.POW));   // for tuning: POW='{"stride":1.5}'
 const mid = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0);
-function row(name, who, cards, kit = {}, at = 0) {
+function row(name, who, cards, kit = {}, at = 0, quiet = false) {
   const r = Array.from({ length: n }, (_, i) => play(who, cards, i + 1, 1200, kit, at)), won = r.filter((g) => g.over === 'won'), sum = {};
   for (const g of r) for (const [k, v] of Object.entries(g.dealt)) sum[k] = (sum[k] || 0) + v;
   const all = Object.values(sum).reduce((a, b) => a + b, 0);
   const parts = r.reduce((a, g) => a + g.room + (g.over === 'won' ? 1 : 0), 0) / n;
-  console.log(name.padEnd(16), `won ${won.length}/${n}`.padEnd(11), `time ${mid(won.map((g) => g.t)).toFixed(0)} s`.padEnd(11), `parts ${parts.toFixed(1)}`.padEnd(11), `all ${(r.reduce((a, g) => a + g.t, 0) / n).toFixed(0)} s`.padEnd(10), Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / all * 100)}%`).join(' '));
+  if (!quiet) console.log(name.padEnd(16), `won ${won.length}/${n}`.padEnd(11), `time ${mid(won.map((g) => g.t)).toFixed(0)} s`.padEnd(11), `parts ${parts.toFixed(1)}`.padEnd(11), `all ${(r.reduce((a, g) => a + g.t, 0) / n).toFixed(0)} s`.padEnd(10), Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / all * 100)}%`).join(' '));
   return parts;
 }
 if (what === 'bows') for (const act of ['', 'push']) for (const bow of ['', ...Object.keys(BOWS)]) { const name = `${bow || 'plain'}${act ? '+' + act : ''}`; if (!only || only === name) row(name, 'play', 'focus', { bow, act }); }
@@ -40,4 +42,34 @@ else if (what === 'parts') {   // the second parts: from part 6 (as if taken) an
     }
   }
   for (const [k, v] of Object.entries(mean)) { const a = v.reduce((x, [, d]) => x + d, 0) / v.length; console.log(k.padEnd(14), `mean ${a >= 0 ? '+' : ''}${a.toFixed(2)}`, v.map(([p, d]) => `${p} ${d >= 0 ? '+' : ''}${d.toFixed(1)}${d < -0.3 ? ' WORSE' : d - a > 1 ? ' STRONG' : ''}`).join(', ')); }
+}
+
+if (what === 'talis' || what === 'vows') {
+  const list = what === 'talis' ? Object.keys(TALIS) : VOWS, mean = (c, kit) => row('', 'play', c, { bow: '', act: 'push', ...kit }, 0, true);
+  const base = Object.fromEntries(['focus', 'any'].map((c) => [c, mean(c, {})]));
+  for (const id of list) {
+    if (only && only !== id) continue;
+    const d = ['focus', 'any'].map((c) => mean(c, what === 'talis' ? { talis: [id] } : { vows: [id] }) - base[c]), price = what === 'talis' ? TALIS[id] : 1, avg = (d[0] + d[1]) / 2;
+    const bad = what === 'talis' ? (avg < 0 || avg > price ? (avg < 0 ? 'LOW' : 'HIGH') : 'ok') : avg < 0 ? 'ok' : 'NOT LOWER';
+    console.log(id.padEnd(12), `price ${price}`, `focus ${d[0] >= 0 ? '+' : ''}${d[0].toFixed(2)}`.padEnd(14), `any ${d[1] >= 0 ? '+' : ''}${d[1].toFixed(2)}`.padEnd(12), `mean ${avg >= 0 ? '+' : ''}${avg.toFixed(2)}`, bad);
+  }
+  console.log('base', JSON.stringify(base));
+}
+else if (what === 'meta') {   // a campaign: each run with what the profile has (every talisman that fits on, a random open part), the choices taken at random
+  let s = 12345; const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let p = fresh({}), first = {}, all = 0;
+  const total = BOW_IDS.length + TALIS_IDS.length;
+  for (let i = 1; i <= n; i++) {
+    for (const id of TALIS_IDS) if (p.open.includes(id) && !p.worn.includes(id)) p = wear(p, id);
+    const bows = ['', ...BOW_IDS.filter((b) => p.open.includes(b))]; p = pickBow(p, bows[Math.floor(rnd() * bows.length)]);
+    for (const v of VOWS) if (p.wins && !p.vows.includes(v) && rnd() < 0.2) p = vow(p, v);
+    const g = play('play', rnd() < 0.5 ? 'focus' : 'any', 1000 + i, 1200, kitOf(p)), r = settle(p, g, rnd);
+    p = r.p;
+    for (const d of r.deeds) first[d] = first[d] || i;
+    while (p.choice) p = pickOpen(p, Math.floor(rnd() * p.choice.length), rnd);
+    const open = p.open.length - 2 + (p.cap - 3);
+    if (!all && p.open.length === total && p.cap === 6) all = i;
+    if (i % 5 === 0 || all === i) console.log(`run ${i}`.padEnd(8), `${g.over} part ${g.part.i + 1}`.padEnd(14), `open ${p.open.length}/${total} cap ${p.cap} wins ${p.wins} deeds ${p.deeds.length}/${DEED_IDS.length}`);
+  }
+  console.log('everything opened at run', all || 'not yet', '| deeds first done at', JSON.stringify(first));
 }

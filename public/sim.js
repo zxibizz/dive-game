@@ -19,6 +19,9 @@
 // Fields for the picture: g.own[slot] = { way, step }, g.bow, g.act, g.actReady, g.actFill (0..1), g.snare {ax,ay,bx,by,t,armed}, bolt.back, foe.shove / foe.stun / foe.mark (seconds),
 // zone.rev, me.spool, me.over (0..1, blood: the second charge), me.brace (0..1, the brace's run past a full charge), me.cloak (seconds left of the soles' safety), g.part2, g.pets [{id,kind:'fly'|'wolf',x,y,a,t,life,src}], g.bombs [{x,y,t,fuse,r,copy}], g.gins [{x,y,t}], g.puffs [{x,y,t,r,life,src}] (the trail and burning ground),
 // g.twins [{id,x,y,t,life}] (the echo's double), g.echoRays [the snare's second ray, like g.snare with copy:true], foe.ice / foe.mark / foe.fire (seconds), bolt.copy, bomb.copy.
+// Talismans and vows (a kit's `talis`, `vows`: lists of ids): TALIS id -> price, VOWS; both are read through g.talis / g.vows (Sets). g.max is the run's heart limit (RULES.hearts, one more with `heart`): the screen shows g.max hearts, not RULES.hearts.
+// Events of them: second {x,y} (the second chance: two hearts and a push round her), bonus {id,x,y} (a talisman did its thing: spring, grit, bold (a heart for a passed danger)).
+// g.log is what the meta deeds are read from: shoved (creatures killed by the push), dares (dangerous parts cleared), streak / best (parts in a row cleared without a hit, now / most), bossHp [hearts left at each boss cleared], maxStep (the highest step of a card she ever had), maxWays (most ways at once), links [the links she ever had on]; g.secondUsed, g.secondAt.
 export const W = 10, BOSS_LEN = 13.5;
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
@@ -56,6 +59,11 @@ export const BOWS = {   // the parts of the crossbow: `volley` — it has a voll
   stride: { volley: false }, spool: { volley: false },
 };
 export const ACTS = ['push'];
+export const TALIS = {   // talisman -> price; the six omens: the card of that way is surely in the first deal, then comes half as often again
+  'omen.hunt': 1, 'omen.pack': 1, 'omen.trap': 1, 'omen.echo': 1, 'omen.blood': 1, 'omen.storm': 1,
+  look: 1, spring: 1, bold: 1, knot: 2, grit: 2, heart: 2, early: 2, ripe: 3, second: 3,
+};
+export const VOWS = ['fast', 'crowd', 'tough', 'dry', 'narrow'];
 export const PARTS = ['brace', 'double', 'weight', 'grip', 'sole', 'eye', 'shard', 'crank'];   // the second part of the crossbow, taken after the first boss
 const hasVolley = (bow) => !bow || BOWS[bow].volley;
 const NEEDS = { brace: (bow) => hasVolley(bow), double: (bow) => hasVolley(bow), grip: (bow, act) => !!act, eye: (bow) => bow !== 'shot' };   // a part that would do nothing with this first part is never offered; the rest go with all
@@ -84,6 +92,8 @@ export const POWER = {   // two numbers are for the first and the second step
   jump: 0.9, jumpR: 2.4, iceMore: 1.6, ice: 1.8, puff: 0.45, puffLife: 1.8, burn: 4,
   // the second parts: brace — the share a run past a full charge adds; double — the share of each of the two volleys, the pause; weight — the reach and the throw; eye — from how far, how much more; shard — how many, how far they look, their damage; crank — the speed of the charge; sole — seconds of safety, the pause
   braceMul: 0.6, doubleMul: 0.65, doubleGap: 0.35, weightR: 1.7, weightDist: 2, gripNeed: 1, soleLen: 0.4, soleGap: 2.5, eyeR: 4.5, eyeMul: 1.5, shardN: 2, shardR: 4, shardDmg: 2.2, crankMul: 1.5,
+  // talismans: omen (the weight of its way's cards), knot (the weight of a card that makes a link), look (rerolls), heart (hearts), second (hearts after it); vows: fast (the wind-up left), crowd (more at once), tough (health), dry (the share of a heal)
+  omen: 1.5, knotMul: 2, look: 2, heart: 1, secondHearts: 2, secondSafe: 2, fastMul: 0.8, crowd: 1, toughMul: 1.3, dryMul: 0.5,
   shuttle: 1.3,                                      // shuttle: the share of the volley's damage a bolt does, on each way
   needle: 1.15, needleLen: 12,                       // needle: the share of the summed damage; how far it flies
   snare: 1.5, snareLife: 6, snareArm: 0.5, snareLen: 1.5, snareBack: 1, snareWide: 0.5,   // snare: the share of the summed damage to each on the ray; seconds; seconds to arm; how far the ray goes past its mark and behind her; how much wider than a creature it is
@@ -95,6 +105,8 @@ export const POWER = {   // two numbers are for the first and the second step
 export const has = (g, slot, way) => (g.own[slot] && g.own[slot].way === way ? g.own[slot].step : 0);   // the step of a card of that way in that place, or 0
 export const ways = (g) => new Set(Object.values(g.own).map((c) => c.way));
 export const linked = (g, id) => { const w = ways(g); return LINKS[id].every((x) => w.has(x)); };
+export const tl = (g, id) => !!g.talis && g.talis.has(id), vw = (g, id) => !!g.vows && g.vows.has(id);   // a talisman worn / a vow taken
+const dry = (g, n) => (vw(g, 'dry') ? Math.max(1, Math.ceil(n * POWER.dryMul)) : n);
 const lv = (pair, s) => pair[Math.min(2, s) - 1];   // a pair of numbers: the first step, the second (the peak keeps the second)
 
 // ---------- the cards: what they offer ----------
@@ -112,8 +124,16 @@ function linkOf(g, c) {   // the link this card switches on (both its ways are t
   for (const [l, p] of Object.entries(LINKS)) if (p.every((w) => after.has(w)) && !p.every((w) => now.has(w))) { c.link = l; c.now = true; return; }
 }
 // three cards: three ways in three places; a sign's way — three cards of it. At most one swap while there are others; short of three — other ways, then the Broth
+const wmix = (g, a, wt) => {   // a shuffle in which the heavier come first more often; with nothing heavier it is the plain shuffle (the same draws)
+  if (!a.some((x) => wt(x) !== 1)) return mix(g, a);
+  return a.map((x) => [g.rnd() ** (1 / wt(x)), x]).sort((p, q) => q[0] - p[0]).map((o) => o[1]);
+};
+const weigh = (g) => {   // how much the cards of a way are wanted: its omen, a link it would make (the knot)
+  if (!g.talis.size) return () => 1;
+  return (w) => (tl(g, 'omen.' + w) ? POWER.omen : 1) * (tl(g, 'knot') && places(g, w).some((s) => { const c = card(g, w, s); if (!c) return false; linkOf(g, c); return !!c.link; }) ? POWER.knotMul : 1);
+};
 export function offer(g, want) {
-  const cards = [], used = new Set(), swaps = () => cards.filter((c) => c.swap).length;
+  const N = 3, cards = [], used = new Set(), swaps = () => cards.filter((c) => c.swap).length;
   const add = (way, free) => {
     const list = mix(g, places(g, way).filter((s) => !used.has(s))).map((s) => card(g, way, s)).filter((c) => c && (free || !c.swap || !swaps()));
     list.sort((a, b) => (a.swap ? 1 : 0) - (b.swap ? 1 : 0));
@@ -122,11 +142,15 @@ export function offer(g, want) {
     return true;
   };
   const w = want && READY.includes(want) ? want : null;
-  if (w) for (let i = 0; i < 3; i++) add(w, false);   // a sign: three cards of its way
-  else for (const x of mix(g, READY)) if (cards.length < 3) add(x, false);   // three ways
+  if (w) for (let i = 0; i < N; i++) add(w, false);   // a sign: three cards of its way
+  else {   // three ways (the first deal has the omens' ways first)
+    let order = wmix(g, READY, weigh(g));
+    if (g.room < 0) order = [...order.filter((x) => tl(g, 'omen.' + x)), ...order.filter((x) => !tl(g, 'omen.' + x))];
+    for (const x of order) if (cards.length < N) add(x, false);
+  }
   for (const free of [false, true]) {   // short of three: the other ways, then any, a second swap only when nothing else is left
-    for (const x of mix(g, READY.filter((y) => y !== w))) if (cards.length < 3) add(x, free);
-    for (const x of mix(g, READY)) while (cards.length < 3 && add(x, free));
+    for (const x of mix(g, READY.filter((y) => y !== w))) if (cards.length < N) add(x, free);
+    for (const x of mix(g, READY)) while (cards.length < N && add(x, free));
   }
   for (let n = 0; n < 3 && swaps() > 1; n++) {   // a card of another place in place of a second swap, if there is one
     const i = cards.findIndex((c) => c.swap), rest = new Set(cards.filter((_, j) => j !== i).map((c) => c.slot));
@@ -134,10 +158,12 @@ export function offer(g, want) {
     if (!alt) break;
     cards[i] = alt;
   }
-  if (g.me.hp <= 3 && g.rnd() < 0.4 && cards.length >= 3) cards.splice(1 + Math.floor(g.rnd() * 2), 0, { id: 'breath' });
-  while (cards.length < 3) cards.push({ id: 'breath' });
-  cards.length = 3;
+  if (g.me.hp <= 3 && g.rnd() < 0.4 && cards.length >= N) cards.splice(1 + Math.floor(g.rnd() * (N - 1)), 0, { id: 'breath' });
+  while (cards.length < N) cards.push({ id: 'breath' });
+  cards.length = N;
+  if (g.room < 0 && tl(g, 'ripe')) for (const c of cards) if (c.way && c.step < 2) c.step = 2;   // the ripe: the first cards start at the second step
   for (const c of cards) if (c.way) linkOf(g, c);
+  if (vw(g, 'narrow')) cards.splice(Math.floor(g.rnd() * cards.length), 1);   // narrow: one of the three is gone, whichever
   if (want === 'breath' && !cards.some((c) => c.id === 'breath')) cards[0] = { id: 'breath' };
   return cards;
 }
@@ -146,7 +172,7 @@ export function choose(g, i) {
   const c = g.pick && g.pick[i];
   if (!c) return;
   const owe = g.owe; g.owe = false;
-  if (c.id === 'breath') heal(g, RULES.breath);
+  if (c.id === 'breath') heal(g, dry(g, RULES.breath));
   else if (c.part) { g.part2 = c.part; g.events.push({ k: 'part2', id: c.part }); }
   else {
     const old = g.own[c.slot];
@@ -155,6 +181,7 @@ export function choose(g, i) {
       if (c.slot === 'run') { g.twins = []; g.puffs = g.puffs.filter((p) => p.src !== 'run'); }
     }
     g.own[c.slot] = { way: c.way, step: c.step }; g.cnt[c.slot] = 0;
+    noteOwn(g);
   }
   g.pick = null;
   if (c.part && owe) { g.pick = offer(g, g.want); g.events.push({ k: 'pick' }); return; }   // the part is taken: now the usual reward
@@ -163,9 +190,15 @@ export function choose(g, i) {
   else if (g.part.cleared && !g.fork && !g.next && !g.prize) open(g);
 }
 export function reroll(g) { if (g.pick && g.rerolls > 0) { g.rerolls--; g.pick = g.pick.some((c) => c.part) ? partOffer(g) : offer(g, g.want); } }   // the way a sign promised stays
+function noteOwn(g) {   // what the meta deeds look at: the highest step, the most ways, the links
+  const L = g.log, o = Object.values(g.own);
+  L.maxStep = Math.max(L.maxStep, ...o.map((c) => c.step));
+  L.maxWays = Math.max(L.maxWays, ways(g).size);
+  for (const id of Object.keys(LINKS)) if (linked(g, id) && !L.links.includes(id)) L.links.push(id);
+}
 function heal(g, n) {
   const was = g.me.hp;
-  g.me.hp = Math.min(RULES.hearts, was + n);
+  g.me.hp = Math.min(g.max, was + n);
   if (g.me.hp > was) g.events.push({ k: 'heal', n: g.me.hp - was });
 }
 
@@ -234,6 +267,7 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   const g = {
     rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
+    talis: new Set(Array.isArray(kit.talis) ? kit.talis.filter((x) => x in TALIS) : []), vows: new Set(Array.isArray(kit.vows) ? kit.vows.filter((x) => VOWS.includes(x)) : []), log: { shoved: 0, dares: 0, streak: 0, best: 0, bossHp: [], maxStep: 0, maxWays: 0, links: [] }, secondUsed: false, secondAt: -9, max: RULES.hearts,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
     foes: [], bolts: [], zones: [], bubble: null,
     puffs: [], puffT: 0, pets: [], twins: [], echoRays: [], push: null, how: '', bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
@@ -241,9 +275,12 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   };
   g.me.spool = 0; g.me.sum = 0; g.me.dist = 0; g.me.over = 0; g.me.size = 0; g.me.brace = 0; g.me.cloak = 0;
   if (g.act) { g.actReady = true; g.actFill = 1; }
+  if (tl(g, 'heart')) g.me.hp = g.max = RULES.hearts + POWER.heart;
+  if (tl(g, 'look')) g.rerolls += POWER.look;
   g.part = build(g, at, sign);
   seal(g);
   g.me.y = g.part.bottom - 2.2;
+  springUp(g);
   g.pick = offer(g);
   return g;
 }
@@ -252,7 +289,7 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
   const prev = g.parts[g.parts.length - 1], bottom = prev ? prev.top : 0, R = ROOMS[i], last = i === ROOMS.length - 1, boss = i === 4 || last;
   const len = boss ? BOSS_LEN : 24 + Math.round(g.rnd() * 16) / 2, top = bottom - len, single = i + 1 === 4 || i + 1 === ROOMS.length - 1;
   const p = {
-    i, bottom, top, len, kind: boss ? 'boss' : 'room', sign: sign || null, rocks: [], layout: -1, mirror: false, hp: R.hp * (sign && sign.k === 'danger' ? RULES.danger : 1), threats: R.threats, cleared: false,
+    i, bottom, top, len, kind: boss ? 'boss' : 'room', sign: sign || null, rocks: [], layout: -1, mirror: false, hp: R.hp * (sign && sign.k === 'danger' ? RULES.danger : 1) * (vw(g, 'tough') ? POWER.toughMul : 1), threats: R.threats, cleared: false,
     gate: { y: top, ops: last ? [] : single ? [{ x: W / 2 }] : [{ x: 2.5 }, { x: 7.5 }], hw: single ? 1.5 : 1.1, open: false },
     back: { y: bottom, ops: prev ? prev.gate.ops : [], hw: prev ? prev.gate.hw : 0, sealed: !prev },
   };
@@ -328,8 +365,9 @@ function signs(g, n) {   // the two signs of a gate that leads to part n: differ
   const pool = [];
   if (can.length > 1) pool.push([card1(can.filter((w) => w !== one.way)), 2]);
   if (n >= 2 && n !== 4 && n !== ROOMS.length - 1) pool.push([{ k: 'danger' }, 2]);
-  if (RULES.hearts - g.me.hp >= 2 && g.springAt !== n - 1) pool.push([{ k: 'spring' }, 3]);
-  const two = pool.length ? draw(pool, (o) => o[1])[0] : one.way === 'breath' ? { k: 'danger' } : { k: 'card', way: 'breath' };
+  if (g.max - g.me.hp >= 2 && g.springAt !== n - 1) pool.push([{ k: 'spring' }, 3]);
+  let two = pool.length ? draw(pool, (o) => o[1])[0] : one.way === 'breath' ? { k: 'danger' } : { k: 'card', way: 'breath' };
+  if (tl(g, 'bold') && two.k !== 'danger') two = { k: 'danger' };   // the bold: a dangerous passage at every fork
   if (two.k === 'spring') g.springAt = n;
   return g.rnd() < 0.5 ? [one, two] : [two, one];
 }
@@ -342,8 +380,8 @@ function open(g) {   // the gate opens: two passages (one before a boss), each w
 function reward(g) {   // the prize is taken: a card (two for a danger, with the promised way for a card sign) or hearts
   const s = g.part.sign || {};
   g.events.push({ k: 'taken', x: g.prize.x, y: g.prize.y }); g.prize = null;
-  const due = g.part.i === 4 && !g.part2;   // the first boss: a second part of the crossbow first, then the reward the part gives
-  if (s.k === 'spring') { heal(g, RULES.spring); if (due) { g.pick = partOffer(g); g.events.push({ k: 'pick' }); } else open(g); return; }
+  const due = g.part.i === (tl(g, 'early') ? 1 : 4) && !g.part2;   // the first boss: a second part of the crossbow first, then the reward the part gives
+  if (s.k === 'spring') { heal(g, dry(g, RULES.spring)); if (due) { g.pick = partOffer(g); g.events.push({ k: 'pick' }); } else open(g); return; }
   g.picks = s.k === 'danger' ? 1 : 0;
   g.want = s.k === 'card' ? s.way : undefined;
   if (due) { g.owe = true; g.pick = partOffer(g); } else g.pick = offer(g, g.want);
@@ -355,6 +393,7 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
   g.parts = g.parts.filter((o) => o.i >= p.i - 1);
   g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.later = []; g.snare = null;
   Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0 });
+  springUp(g);
   if (g.act) { g.actReady = true; g.actFill = 1; g.actN = 0; g.events.push({ k: 'actready' }); }   // the act is ready at the start of every part
   seal(g); g.events.push({ k: 'seal', y: p.bottom }, { k: 'room', n: p.i });
 }
@@ -363,6 +402,10 @@ function progress(g, dt) {
   if (!p.cleared) {
     if (g.foes.length) return;
     p.cleared = true; g.zones = []; g.bubble = null; g.events.push({ k: 'clear' });
+    const L = g.log;
+    if (p.kind === 'boss') L.bossHp.push(g.me.hp);
+    L.best = Math.max(L.best, L.streak = g.clean ? L.streak + 1 : 0);
+    if (p.sign && p.sign.k === 'danger') { L.dares++; if (tl(g, 'bold')) { heal(g, 1); g.events.push({ k: 'bonus', id: 'bold', x: g.me.x, y: g.me.y }); } }
     if (last) { g.rest = 1; return; }
     if (g.clean) heal(g, 1);   // a part without a hit gives a heart back
     if (p.kind === 'boss') heal(g, RULES.breath);   // a breath after the boss
@@ -383,8 +426,33 @@ function hurtMe(g, by) {
   if (m.safe > 0 || g.over) return;
   m.hp--; g.hits++; g.clean = false; m.safe = RULES.hurt;
   g.events.push({ k: 'hurt', x: m.x, y: m.y, by });
-  if (m.hp <= 0) { g.over = 'lost'; g.events.push({ k: 'lost' }); return; }
+  if (m.hp <= 0) {
+    if (tl(g, 'second') && !g.secondUsed) second(g);
+    else { g.over = 'lost'; g.events.push({ k: 'lost' }); return; }
+  }
+  if (tl(g, 'grit')) { if (fullUp(g)) g.events.push({ k: 'bonus', id: 'grit', x: m.x, y: m.y }); }
   lostHeart(g, 'hit');
+}
+function fullUp(g) {   // a full charge at once; a part without a volley turns it into the act
+  if (hasVolley(g.bow)) { if (g.me.charge >= 1) return false; g.me.charge = 1; return true; }
+  if (!g.act || g.actReady) return false;
+  g.actN = 0; g.actReady = true; g.actFill = 1; g.events.push({ k: 'actready' });
+  return true;
+}
+function springUp(g) {   // the spring: every part starts with a full charge (a part without a volley: with the act ready)
+  if (tl(g, 'spring') && fullUp(g)) g.events.push({ k: 'bonus', id: 'spring', x: g.me.x, y: g.me.y });
+}
+function second(g) {   // the second chance, once: two hearts, a moment of safety, and a push round her
+  const m = g.me, R = POWER.push;
+  g.secondUsed = true; g.secondAt = g.t;
+  m.hp = Math.min(g.max, POWER.secondHearts); m.safe = Math.max(m.safe, POWER.secondSafe);
+  for (const f of g.foes) {
+    const d = hyp(f.x - m.x, f.y - m.y);
+    if (f.hp <= 0 || f.born > 0 || f.sleep || f.kind === 'boss' || d >= R + f.r) continue;
+    if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+    f.shove = { ux: d > 0.01 ? (f.x - m.x) / d : 0, uy: d > 0.01 ? (f.y - m.y) / d : -1, left: POWER.pushDist, soft: true };
+  }
+  g.events.push({ k: 'second', x: m.x, y: m.y, r: R }, { k: 'bonus', id: 'second', x: m.x, y: m.y });
 }
 function lostHeart(g, how) {   // a heart is gone (a blow, or paid by the hero); blood listens, and the wrath link strikes every creature in reach
   emit(g, 'hurt', how);
@@ -410,6 +478,7 @@ export function hit(g, f, dmg, how) {
 }
 function die(g, f) {
   g.kills++;
+  if (g.how === 'push') g.log.shoved++;
   if (g.push && g.how === 'push' && g.t - g.push.t <= POWER.pushWin) g.push.kills++;   // kills of one push, for blood
   if (linked(g, 'trophy') && (f.mark > 0 || f.slain) && (g.cnt.trophy = (g.cnt.trophy || 0) + 1) % POWER.trophy === 0) heal(g, 1);
   g.events.push({ k: 'dead', x: f.x, y: f.y, r: f.r, kind: f.kind });
@@ -448,7 +517,7 @@ export function targets(g) {
   return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);
 }
-const bloodDmg = (g) => { const c = g.own.shot; return c && c.way === 'blood' ? 1 + lv(POWER.bloodDmg, c.step) * Math.max(0, RULES.hearts - g.me.hp) : 1; };   // blood in the shot: more from each lost heart
+const bloodDmg = (g) => { const c = g.own.shot; return c && c.way === 'blood' ? 1 + lv(POWER.bloodDmg, c.step) * Math.max(0, g.max - g.me.hp) : 1; };   // blood in the shot: more from each lost heart
 const tempo = (g) => { const c = g.own.shot; return c && c.way === 'blood' && c.step >= 3 && g.me.hp <= POWER.bloodLow ? POWER.bloodTempo : 1; };   // and at the peak a faster hand when low
 const later = (g, t, fn) => { if (g.later.length < POWER.laterCap) g.later.push({ t, fn }); };
 // o: { from: {x,y} (a double shoots from where it stands), copy (a copy of a bolt: it makes no copies, leaves no bombs), vol (the volley it belongs to) }
@@ -1060,8 +1129,8 @@ function creature(g, f, dt) {
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
   f.wait -= dt;
-  const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats;   // no attack begins from beyond the screen
-  const wind = (t) => { f.act = 'wind'; f.t = f.full = t; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };
+  const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen
+  const fast = vw(g, 'fast') ? POWER.fastMul : 1, wind = (t) => { f.act = 'wind'; f.t = f.full = t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };
   if (f.act === 'wind') f.t -= dt;
 
   if (f.kind === 'crab') {
@@ -1079,7 +1148,7 @@ function creature(g, f, dt) {
     walk(g, f, m.x + Math.cos(a) * 4, m.y + Math.sin(a) * 4, dt);
     if (f.x < f.r + 0.1 || f.x > W - f.r - 0.1) f.turn = -f.turn;
   } else if (f.kind === 'clam') {
-    if (ready) { for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: 0.75 + t * 0.3 }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
+    if (ready) { for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
   } else {   // the boss rams; out of its way it sticks in the wall and is open to blows. Below half it also drops circles.
     if (f.stuck > 0) { f.stuck -= dt; return; }
     if (f.act === 'wind') {
@@ -1093,7 +1162,7 @@ function creature(g, f, dt) {
       return;
     }
     if (f.hp < f.max / 2 && f.drops > 0) {
-      if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
+      if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 * fast }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
       return;
     }
     if (ready) { f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }

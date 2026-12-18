@@ -113,6 +113,7 @@ const ASSETS = [
   'manifest.tr.webmanifest',
   'manifest.webmanifest',
   'manifest.zh.webmanifest',
+  'meta.js',
   'sim.js',
   'version.js',
   'view.js',
