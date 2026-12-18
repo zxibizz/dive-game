@@ -1,7 +1,7 @@
 // The run: careful play with cards can win, lazy play never does, every evolution and every link does something.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, LINKS, RULES, ROOMS, KINDS, LAYOUTS, W, create, step, choose, offer, play, bot, picker, mesh, layoutRocks, gateRow, dashEnd, targets, hit } from '../public/sim.js';
+import { ABILITIES, LINKS, RULES, ROOMS, KINDS, LAYOUTS, W, create, step, choose, offer, play, bot, picker, mesh, layoutRocks, gateRow, dashEnd, targets, hit, reroll } from '../public/sim.js';
 
 const wins = (who, cards, n) => Array.from({ length: n }, (_, i) => play(who, cards, i + 1)).filter((g) => g.over === 'won').length;
 test('standing still, running round and running back blindly never win, whatever the cards', () => {
@@ -186,4 +186,40 @@ test('a danger part is tougher and has one more group and gives two cards in a r
 test('a boss hall is followed by one passage only', () => {
   const g = create(6, 3); choose(g, 0); g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); choose(g, 0);
   assert.equal(g.fork.length, 1);
+});
+const toGate = (g) => { g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); };
+test('a reroll keeps the ability a sign promised; the second card of a danger has no promise', () => {
+  const g = create(5, 3, { k: 'card', id: 'mines' }); choose(g, 0); toGate(g);
+  assert.ok(g.pick.some((c) => c.id === 'mines'));
+  reroll(g); assert.ok(g.pick.some((c) => c.id === 'mines')); reroll(g); assert.ok(g.pick.some((c) => c.id === 'mines'));
+  const e = create(6, 3, { k: 'card', id: 'spark' }); choose(e, 0); e.own = { spark: 2 }; toGate(e);
+  assert.ok(e.pick.filter((c) => c.id === 'spark' && c.form).length === 2); reroll(e); assert.ok(e.pick.some((c) => c.id === 'spark'));
+  const d = create(7, 3, { k: 'danger' }); choose(d, 0); toGate(d); choose(d, 0); assert.equal(d.want, undefined);
+});
+test('once a passage is taken the other one shuts: going back and out through it is not possible', () => {
+  const g = create(7); choose(g, 0); toGate(g); choose(g, 0);
+  const p = g.part, [a, b] = p.gate.ops;
+  g.me.x = a.x; g.me.y = p.top + 0.4;
+  for (let i = 0; i < 20 && !g.next; i++) step(g, 0, -1, 1 / 60);
+  assert.ok(g.next); assert.equal(p.gate.chosen, 0);
+  const shut = gateRow(p.gate, false).filter((o) => Math.abs(o.x - b.x) < p.gate.hw);
+  assert.ok(shut.length >= 3 && g.rocks.filter((o) => o.y === p.top && Math.abs(o.x - b.x) < p.gate.hw).length >= 3, 'the other passage is plugged');
+  assert.ok(!gateRow(p.gate, false).some((o) => Math.abs(o.x - a.x) < 0.3), 'the taken one stays open');
+  g.me.x = b.x; g.me.y = p.top + 2;
+  for (let i = 0; i < 120; i++) step(g, 0, -1, 1 / 60);
+  assert.ok(g.me.y > p.top && g.part === p, 'she cannot get out through the other passage');
+  g.me.x = a.x; g.me.y = p.top + 1;
+  for (let i = 0; i < 60; i++) step(g, 0, -1, 1 / 60);
+  assert.ok(g.me.y < p.top, 'the taken one still lets her out');
+});
+test('a creature behind a wall of rocks goes round it to the hero', () => {
+  for (const side of [2, 8]) {
+    const g = create(3); choose(g, 0); const p = g.part;
+    const wall = []; for (let x = 0; x <= 7.4; x += 1) wall.push({ x, y: p.bottom - 12, r: 0.7 });
+    p.rocks = wall; g.rocks = [...wall, ...gateRow(p.gate, true), ...gateRow(p.back, true)];
+    const f = g.foes[0]; Object.assign(f, { kind: 'crab', r: KINDS.crab.r, hp: 1e9, max: 1e9, sleep: false, born: 0, x: side, y: p.bottom - 8 }); g.foes = [f]; g.me.hp = 999; g.me.x = 2; g.me.y = p.bottom - 16;
+    let near = Infinity;
+    for (let i = 0; i < 60 * 25; i++) { step(g, 0, 0, 1 / 60); near = Math.min(near, Math.hypot(f.x - g.me.x, f.y - g.me.y)); }
+    assert.ok(near < 2.2, `crab from ${side} came within ${near.toFixed(1)}`);
+  }
 });

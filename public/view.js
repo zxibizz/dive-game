@@ -73,7 +73,7 @@ function pic(id, c) {   // an icon of the cards as a picture for the canvas
   return PICS[key];
 }
 const pillars = new WeakMap();
-const pillarsOf = (w) => { let r = pillars.get(w); if (!r) pillars.set(w, r = gateRow({ ...w, ops: w.ops }, false)); return r; };
+const pillarsOf = (w) => { let r = pillars.get(w); if (!r) pillars.set(w, r = gateRow({ ...w, ops: w.ops, chosen: null }, false)); return r; };
 let cur = null;
 
 export function draw(g, s, box, dt, stick) {   // box: { x, k, w, h, top, bot } in canvas pixels: the world's left edge, the size of a unit, the screen, the free strips under the HUD and above the finger
@@ -104,7 +104,7 @@ export function draw(g, s, box, dt, stick) {   // box: { x, k, w, h, top, bot } 
     g.fillStyle = tone('rock', v); disc(g, o.x, o.y, o.r); g.fill();
     g.fillStyle = tone('top', v); disc(g, o.x - 0.12, o.y - 0.16, o.r * 0.68); g.fill();
   }
-  for (const p of parts) if (p.gate.open && !parts.some((o) => o.i === p.i + 1 && o.back.sealed)) for (const o of p.gate.ops) if (o.sign && seen(p.gate.y - 2.4, 2)) sign(g, o.x, p.gate.y - 2.4, o.sign, now);
+  for (const p of parts) if (p.gate.open && !parts.some((o) => o.i === p.i + 1 && o.back.sealed)) p.gate.ops.forEach((o, i) => { if (o.sign && (p.gate.chosen == null || i === p.gate.chosen) && seen(p.gate.y - 2.4, 2)) sign(g, o.x, p.gate.y - 2.4, o.sign, now); });   // the sign of the passage not taken goes out
   if (s.prize && seen(s.prize.y, 2)) prize(g, s.prize, now);
   const m = s.me;
   // what the diver has put on the floor: soft fills without outlines, so that the red outlines stay the only danger
@@ -237,9 +237,9 @@ function gate(g, w, closed, now, s) {
   g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); for (const o of ps) { g.moveTo(o.x + 0.08 + o.r, o.y + 0.16); g.arc(o.x + 0.08, o.y + 0.16, o.r, 0, TAU); } g.fill();
   g.fillStyle = tone('rock', v); g.beginPath(); for (const o of ps) { g.moveTo(o.x + o.r, o.y); g.arc(o.x, o.y, o.r, 0, TAU); } g.fill();
   g.fillStyle = tone('top', v); g.beginPath(); for (const o of ps) { g.moveTo(o.x - 0.12 + o.r * 0.68, o.y - 0.16); g.arc(o.x - 0.12, o.y - 0.16, o.r * 0.68, 0, TAU); } g.fill();
-  for (const o of w.ops) {
+  w.ops.forEach((o, i) => {
     const x0 = o.x - w.hw, x1 = o.x + w.hw;
-    if (closed) {   // a shutter of bars
+    if (closed || (w.chosen != null && i !== w.chosen)) {   // a shutter of bars: the passage is shut, or she took the other one
       g.fillStyle = '#2b3b42'; g.beginPath(); g.roundRect(x0 - 0.35, w.y - 0.55, x1 - x0 + 0.7, 1.1, 0.25); g.fill();
       g.strokeStyle = '#7d9aa0'; g.lineWidth = 0.14;
       for (let x = x0 - 0.1; x <= x1 + 0.1; x += 0.5) { g.beginPath(); g.moveTo(x, w.y - 0.45); g.lineTo(x, w.y + 0.45); g.stroke(); }
@@ -249,7 +249,7 @@ function gate(g, w, closed, now, s) {
       gr.addColorStop(0, 'rgba(255,236,160,0)'); gr.addColorStop(0.55, `rgba(255,236,160,${0.3 * k})`); gr.addColorStop(1, 'rgba(255,236,160,0)');
       g.fillStyle = gr; g.fillRect(x0 - 0.2, w.y - 2.6, x1 - x0 + 0.4, 4);
     }
-  }
+  });
 }
 function heart(g, x, y, r) {
   g.beginPath(); g.moveTo(x, y + r * 0.9); g.bezierCurveTo(x - r * 1.5, y - r * 0.1, x - r * 0.8, y - r * 1.1, x, y - r * 0.4); g.bezierCurveTo(x + r * 0.8, y - r * 1.1, x + r * 1.5, y - r * 0.1, x, y + r * 0.9); g.fill();

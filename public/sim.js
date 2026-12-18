@@ -90,10 +90,10 @@ export function choose(g, i) {
   else { g.own[c.id] = c.step; if (c.form) g.forms.push(c.form); }
   g.pick = null;
   if (g.room < 0) { g.room = 0; g.events.push({ k: 'room', n: 0 }); }   // the first card: the dive begins
-  else if (g.picks > 0) { g.picks--; g.pick = offer(g); g.events.push({ k: 'pick' }); }   // a danger gives two in a row
+  else if (g.picks > 0) { g.picks--; g.want = undefined; g.pick = offer(g); g.events.push({ k: 'pick' }); }   // a danger gives two in a row
   else if (g.part.cleared && !g.fork && !g.next && !g.prize) open(g);
 }
-export function reroll(g) { if (g.pick && g.rerolls > 0) { g.rerolls--; g.pick = offer(g); } }
+export function reroll(g) { if (g.pick && g.rerolls > 0) { g.rerolls--; g.pick = offer(g, g.want); } }   // the ability a sign promised stays
 function heal(g, n) {
   const was = g.me.hp;
   g.me.hp = Math.min(RULES.hearts, was + n);
@@ -133,10 +133,10 @@ export const LAYOUTS = [   // every way between them is 2.5 wide or more
 ];
 export const layoutRocks = (k, mirror, bottom, shift = 0) => LAYOUTS[k].map(([x, u, r]) => ({ x: mirror ? W - x : x, y: bottom - u - shift, r }));
 const spread = (a, b, step) => { if (b - a < 1e-9) return [a]; const n = Math.ceil((b - a) / step); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
-export function gateRow(w, closed) {   // the circles of a gate: the pillars, and the passages too while it is shut
+export function gateRow(w, closed) {   // the circles of a gate: the pillars, and the passages too while it is shut (or the ones not chosen)
   const cut = [0, ...w.ops.flatMap((o) => [o.x - w.hw - 0.5, o.x + w.hw + 0.5]), W], rows = [];
   for (let i = 0; i < cut.length; i += 2) for (const x of spread(cut[i], cut[i + 1], 0.8)) rows.push({ x, y: w.y, r: 0.5 });
-  if (closed) for (const o of w.ops) for (const x of spread(o.x - w.hw, o.x + w.hw, 0.8)) rows.push({ x, y: w.y, r: 0.5 });
+  w.ops.forEach((o, i) => { if (closed || (w.chosen != null && i !== w.chosen)) for (const x of spread(o.x - w.hw, o.x + w.hw, 0.8)) rows.push({ x, y: w.y, r: 0.5 }); });   // a passage not chosen shuts
   return rows;
 }
 function seal(g) {   // what the hero and the creatures run into: the part's own rocks, its gate and the way back
@@ -164,7 +164,7 @@ export function mesh(p, c) {   // the points of a 0.25 grid that are c away from
 export function create(seed = 1, at = 0, sign = null) {   // at and sign: start in a later part, as if entered by that sign (for the checks)
   const g = {
     rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, forms: [], rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
-    parts: [], part: null, next: null, prize: null, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
+    parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, again: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
     foes: [], bolts: [], zones: [], bubble: null,
     puffs: [], puffT: 0, puffD: 0, mines: [], mineT: 0, fish: [], extra: 0, rage: 0, bites: 0, wireT: 0, later: [],
@@ -272,7 +272,8 @@ function reward(g) {   // the prize is taken: a card (two for a danger, with the
   g.events.push({ k: 'taken', x: g.prize.x, y: g.prize.y }); g.prize = null;
   if (s.k === 'spring') { heal(g, RULES.spring); open(g); return; }
   g.picks = s.k === 'danger' ? 1 : 0;
-  g.pick = offer(g, s.k === 'card' ? s.id : undefined); g.events.push({ k: 'pick' });
+  g.want = s.k === 'card' ? s.id : undefined;
+  g.pick = offer(g, g.want); g.events.push({ k: 'pick' });
 }
 function enter(g) {   // the hero has gone into the next part: the way back is shut
   const p = g.next;
@@ -493,6 +494,14 @@ function ahead(g, t) {
 }
 // ---------- the creatures: act is '' (moving), 'wind' (the attack is being shown), 'go' (it is on) ----------
 const busy = (g) => g.foes.filter((f) => f.act === 'wind' || f.act === 'go').length + g.zones.length + (g.bubble ? 1 : 0);
+const CHASE = new WeakMap();
+function chase(g, f) {   // a rock in the way: down the steps to the hero round the rocks; one field for all, made again every half second
+  const n = navOf(g.part);
+  let c = CHASE.get(g);
+  if (!c || c.p !== g.part || g.t - c.t > 0.5) CHASE.set(g, c = { p: g.part, t: g.t, d: field(n, g.me.x, g.me.y) });
+  const to = route(g, n, c.d, f);
+  return to === f ? null : to;
+}
 function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the way is gone round on the side the point lies on
   const ax = x - f.x, ay = y - f.y, al = ax * ax + ay * ay || 1;
   let b = null, bt = Infinity, tx = x, ty = y;
@@ -500,7 +509,9 @@ function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the
     const t = ((o.x - f.x) * ax + (o.y - f.y) * ay) / al;
     if (t > 0 && t < bt && segDist(o.x, o.y, f.x, f.y, x, y) < o.r + f.r + 0.1) { b = o; bt = t; }
   }
-  if (b) {
+  const way = b && f.y > g.part.top && f.y < g.part.bottom && chase(g, f);
+  if (way) { tx = way.x; ty = way.y; }
+  else if (b) {
     const cx = b.x - f.x, cy = b.y - f.y, dc = hyp(cx, cy) || 1;
     if (!f.side) f.side = cx * ay - cy * ax > 0 ? 1 : -1;
     const a = Math.atan2(cy, cx) + f.side * (Math.asin(Math.min(1, (b.r + f.r + 0.15) / dc)) + 0.25);
@@ -645,6 +656,16 @@ const navOf = (p) => { let n = NAV.get(p); if (!n) NAV.set(p, n = mesh(p, 0.5));
 function snap(n, x, y) {   // the free point nearest to (x, y)
   const c = n.at(x, y);
   if (n.reach[c]) return c;
+  const ci = c % n.w, cj = Math.floor(c / n.w);
+  for (let r = 1; r <= 6; r++) {   // rings round the point first: the full scan is for the rare lost one
+    let hit = -1, hd = Infinity;
+    for (let j = Math.max(0, cj - r); j <= Math.min(n.h - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(n.w - 1, ci + r); i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !n.reach[j * n.w + i]) continue;
+      const d = hyp(i - ci, j - cj);
+      if (d < hd) { hd = d; hit = j * n.w + i; }
+    }
+    if (hit >= 0) return hit;
+  }
   let best = c, near = Infinity;
   for (let i = 0; i < n.reach.length; i++) if (n.reach[i]) { const d = hyp((i % n.w) * n.s - x, n.top + Math.floor(i / n.w) * n.s - y); if (d < near) { near = d; best = i; } }
   return best;
