@@ -21,6 +21,14 @@
 // g.twins [{id,x,y,t,life}] (the echo's double), g.echoRays [the snare's second ray, like g.snare with copy:true], foe.ice / foe.mark / foe.fire (seconds), bolt.copy, bomb.copy.
 // Talismans and vows (a kit's `talis`, `vows`: lists of ids): TALIS id -> price, VOWS; both are read through g.talis / g.vows (Sets). g.max is the run's heart limit (RULES.hearts, one more with `heart`): the screen shows g.max hearts, not RULES.hearts.
 // Events of them: second {x,y} (the second chance: two hearts and a push round her), bonus {id,x,y} (a talisman did its thing: spring, grit, bold (a heart for a passed danger)).
+// New attacks (MOVES, next to SECTOR; "part N" counts from one: g.part.i + 1). A creature doing one has f.act 'wind' (shown) or 'go' (on) and f.move says which:
+// crab 'leap' (f.tx/f.ty the place she is shown, f.sx/f.sy where it set off, f.air while flying, f.fly the seconds of flight left; the circle is f.tx,f.ty with r MOVES.leap.r), ray 'redash' (the second dash, aimed anew),
+// clam 'trail' (f.cast the circles still to come; the circles are g.zones with by 'trail'), boss 'ram' (first boss) / 'chain' (second: f.chain the rams done, f.pause the rest between them) / 'stomp' (a zone r MOVES.stomp.r round it) /
+// 'rocks' (a row of zones) / 'cracks' (g.cracks, f.fan 1 or 2) / 'call' (the mushrooms of the call grow for a while). f.form: 1 or 2 (the boss). f.daze (seconds): open, stands still and takes more (MOVES.open, the boss 1.6): after a leap, a stomp, a dash into a wall, a broken armour.
+// f.armor / f.armorMax: the armour (extra health) of one creature of a group. g.zones may carry by (what the heart is counted to), set (zones of one attack are one threat), own (the creature whose wind-up it is), solid (the push does not turn it).
+// g.cracks [{x,y,a,ex,ey,half,t,full,set,own,fan}]: the strips of the second boss from (x,y) to (ex,ey), they strike when t reaches full. A boss or a crack is never touched by the push.
+// Events: mstart {id,kind,move,x,y,t,tx?,ty?,r?} (a move is shown) and mend {id,kind,move,x,y} (it is over); daze {id,x,y,len,why} (leap, stomp, wall, armor), dazeend {id,x,y}, armorbreak {id,x,y,max}, call {id,ids}, crack {x,y,ex,ey,half,fan} (a strip strikes); hit has armor: true when the armour took it and weak: true on an open one.
+// g.log.hurts {key: hearts} (crab, leap, ray, clam, trail, ram, stomp, rocks, cracks, bubble) and g.log.hurtAt {part index: {key: hearts}}.
 // g.log is what the meta deeds are read from: shoved (creatures killed by the push), dares (dangerous parts cleared), streak / best (parts in a row cleared without a hit, now / most), bossHp [hearts left at each boss cleared], maxStep (the highest step of a card she ever had), maxWays (most ways at once), links [the links she ever had on]; g.secondUsed, g.secondAt.
 export const W = 10, BOSS_LEN = 13.5;
 export const RULES = {
@@ -271,9 +279,9 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   const g = {
     rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
-    talis: new Set(Array.isArray(kit.talis) ? kit.talis.filter((x) => x in TALIS) : []), vows: new Set(Array.isArray(kit.vows) ? kit.vows.filter((x) => VOWS.includes(x)) : []), log: { shoved: 0, dares: 0, streak: 0, best: 0, bossHp: [], maxStep: 0, maxWays: 0, links: [] }, secondUsed: false, secondAt: -9, max: RULES.hearts,
+    talis: new Set(Array.isArray(kit.talis) ? kit.talis.filter((x) => x in TALIS) : []), vows: new Set(Array.isArray(kit.vows) ? kit.vows.filter((x) => VOWS.includes(x)) : []), log: { shoved: 0, dares: 0, streak: 0, best: 0, bossHp: [], maxStep: 0, maxWays: 0, links: [], hurts: {}, hurtAt: {} }, secondUsed: false, secondAt: -9, max: RULES.hearts,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
-    foes: [], bolts: [], zones: [], bubble: null,
+    foes: [], bolts: [], zones: [], cracks: [], bubble: null,
     puffs: [], puffT: 0, pets: [], twins: [], echoRays: [], push: null, how: '', bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
     bow: BOWS[kit.bow] ? kit.bow : '', part2: PARTS.includes(kit.part2) ? kit.part2 : '', owe: false, soleAt: -9, by: null, act: ACTS.includes(kit.act) ? kit.act : '', actReady: false, actFill: 0, actN: 0, snare: null,
   };
@@ -312,15 +320,19 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
   groups.forEach((kinds, k) => {
     const d = groups.length < 2 ? first : first + (end - first) * k / (groups.length - 1) + (k && k < groups.length - 1 ? (g.rnd() - 0.5) * 2 : 0);
     const cx = 2.5 + g.rnd() * 5, cy = clamp(bottom - d, top + 4, bottom - 7.2), mine = [];
-    for (const kind of kinds) {
+    const made = kinds.map((kind) => {
       const f = spawn(g, p, kind, k, boss ? null : { m, cx, cy, mine });
       if (!boss) mine.push(f);
-    }
+      return f;
+    });
+    const A = MOVES.armor, plated = made.filter((f) => f.kind !== 'boss');   // one of a group is plated: from part 6, and in a dangerous part from part 3
+    if (plated.length && (i + 1 >= A.from || (sign && sign.k === 'danger' && i + 1 >= A.dangerFrom))) { const f = plated[Math.floor(g.rnd() * plated.length)]; f.armor = f.armorMax = A.share * f.hp; }
   });
   return p;
 }
 function spawn(g, p, kind, grp, area) {
-  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0 };
+  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '' };
+  if (kind === 'boss') f.form = p.i === ROOMS.length - 1 ? 2 : 1;
   let best = -Infinity;
   if (!area) {   // the boss hall: the creatures stand far from the entrance and each other, the boss at the top
     const door = { x: W / 2, y: p.bottom - 1 };
@@ -406,7 +418,7 @@ function progress(g, dt) {
   const p = g.part, m = g.me, last = p.i === ROOMS.length - 1;
   if (!p.cleared) {
     if (g.foes.length) return;
-    p.cleared = true; g.zones = []; g.bubble = null; g.events.push({ k: 'clear' });
+    p.cleared = true; g.zones = []; g.cracks = []; g.bubble = null; g.events.push({ k: 'clear' });
     const L = g.log;
     if (p.kind === 'boss') L.bossHp.push(g.me.hp);
     L.best = Math.max(L.best, L.streak = g.clean ? L.streak + 1 : 0);
@@ -426,17 +438,20 @@ function progress(g, dt) {
     g.events.push({ k: 'fork', i, x: p.gate.ops[i].x, sign }, { k: 'part', n: g.next.i });
   } else if (g.next && m.y < p.top - 1.05) enter(g);
 }
-function hurtMe(g, by) {
+function hurtMe(g, by) {   // true when a heart went
   const m = g.me;
-  if (m.safe > 0 || g.over) return;
+  if (m.safe > 0 || g.over) return false;
   m.hp--; g.hits++; g.clean = false; m.safe = RULES.hurt;
+  const L = g.log, at = (L.hurtAt[g.part.i] = L.hurtAt[g.part.i] || {});
+  L.hurts[by] = (L.hurts[by] || 0) + 1; at[by] = (at[by] || 0) + 1;
   g.events.push({ k: 'hurt', x: m.x, y: m.y, by });
   if (m.hp <= 0) {
     if (tl(g, 'second') && !g.secondUsed) second(g);
-    else { g.over = 'lost'; g.events.push({ k: 'lost' }); return; }
+    else { g.over = 'lost'; g.events.push({ k: 'lost' }); return true; }
   }
   if (tl(g, 'grit')) { if (fullUp(g)) g.events.push({ k: 'bonus', id: 'grit', x: m.x, y: m.y }); }
   lostHeart(g, 'hit');
+  return true;
 }
 function fullUp(g) {   // a full charge at once; a part without a volley turns it into the act
   if (hasVolley(g.bow)) { if (g.me.charge >= 1) return false; g.me.charge = 1; return true; }
@@ -454,7 +469,7 @@ function second(g) {   // the second chance, once: two hearts, a moment of safet
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
     if (f.hp <= 0 || f.born > 0 || f.sleep || f.kind === 'boss' || d >= R + f.r) continue;
-    if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+    calm(g, f);
     f.shove = { ux: d > 0.01 ? (f.x - m.x) / d : 0, uy: d > 0.01 ? (f.y - m.y) / d : -1, left: POWER.pushDist, soft: true };
   }
   g.events.push({ k: 'second', x: m.x, y: m.y, r: R }, { k: 'bonus', id: 'second', x: m.x, y: m.y });
@@ -473,13 +488,37 @@ function give(g) {   // the hero pays a heart (never the last one)
 export function hit(g, f, dmg, how) {
   if (f.born > 0 || f.hp <= 0) return;
   if (f.sleep) wake(g, f.grp);   // a wound wakes the whole group
-  if (f.kind === 'boss') dmg *= f.stuck > 0 ? 1.6 : 0.6;   // the shell: strike while it is stuck in the wall
+  const open = f.stuck > 0 || f.daze > 0;
+  if (f.kind === 'boss') dmg *= open ? 1.6 : 0.6;   // the shell: strike while it is stuck in the wall
+  else if (f.daze > 0) dmg *= MOVES.open;   // open: after a leap, a stomp, a blow on the wall
   if (f.ice > 0) dmg *= POWER.iceMore;
   if (f.mark > 0) dmg *= POWER.markMul;   // a mark: everything hurts more
+  if (f.armor > 0) {   // the armour takes it first: a plain bolt at half, the rest in full; what is left over goes on to the health
+    const k = how === 'shot' ? MOVES.armor.shot : 1, take = Math.min(f.armor, dmg * k);
+    f.armor -= take; f.flash = 0.12; dmg -= take / k;
+    g.dealt[how] = (g.dealt[how] || 0) + take;
+    g.events.push({ k: 'hit', x: f.x, y: f.y, how, dmg: take, weak: open, armor: true });
+    if (f.armor <= 1e-9) shatter(g, f);
+    if (dmg <= 1e-9) return;
+  }
   g.dealt[how] = (g.dealt[how] || 0) + Math.min(dmg, f.hp);
   f.hp -= dmg; f.flash = 0.12; g.how = how;
-  g.events.push({ k: 'hit', x: f.x, y: f.y, how, dmg, weak: f.stuck > 0 });
+  g.events.push({ k: 'hit', x: f.x, y: f.y, how, dmg, weak: open });
   if (f.hp <= 0) die(g, f);
+}
+function calm(g, f) {   // a blow, a gin, a push: what it was doing is over (an idle one is let be); the boss is never calmed
+  if (f.act || f.move) f.wait = Math.max(f.wait, 0.8);
+  if (f.air) { f.air = false; f.fly = 0; }
+  Object.assign(f, { act: '', left: 0, move: '', cast: null, hop: undefined, again: false });
+}
+function daze(g, f, len, why) {   // open for a while: stands still and takes more
+  f.daze = Math.max(f.daze || 0, len);
+  g.events.push({ k: 'daze', id: f.id, x: f.x, y: f.y, len, why });
+}
+function shatter(g, f) {   // the armour is gone: the creature is stunned
+  f.armor = 0;
+  g.events.push({ k: 'armorbreak', id: f.id, x: f.x, y: f.y, max: f.armorMax });
+  if (f.hp > 0 && f.kind !== 'boss') { calm(g, f); daze(g, f, MOVES.armor.daze, 'armor'); }
 }
 function die(g, f) {
   g.kills++;
@@ -498,6 +537,7 @@ function shards(g, f) {   // a creature killed by a bolt or a volley throws shar
 }
 function slay(g, f, how = 'exec') {   // an execution: the creature dies; the boss is not executed, it takes a full plain volley instead
   if (f.hp <= 0 || f.born > 0) return;
+  if (f.armor > 0) { if (f.sleep) wake(g, f.grp); g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y }); shatter(g, f); return; }   // the armour first, not through it
   g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y });
   if (f.kind === 'boss') { hit(g, f, RULES.volleyDmg * RULES.volley, how); return; }
   if (f.sleep) wake(g, f.grp);
@@ -548,7 +588,7 @@ const near = (g, x, y, r, skip) => g.foes.filter((f) => f !== skip && f.born <= 
   .sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y));
 function blast(g, x, y, r, dmg, how) {
   g.events.push({ k: 'blast', x, y, r, how });
-  for (const f of near(g, x, y, r)) hit(g, f, dmg, how);
+  for (const f of near(g, x, y, r)) if (!(f.air && (how === 'boom' || how === 'fire'))) hit(g, f, dmg, how);   // what is on the ground does not touch one in the air
 }
 // kept for storm (the next part of the work uses them): the lightning, the ice, the fire and the trail
 function zap(g, f, dmg, from) {
@@ -826,13 +866,13 @@ function bombs(g, dt) {
 function gins(g, dt) {   // a gin: the first awake creature on it stands for a while and is wounded
   for (const k of g.gins) {
     if ((k.t += dt) >= POWER.ginLife) { k.done = true; continue; }
-    const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && !o.sleep && hyp(o.x - k.x, o.y - k.y) < POWER.ginR + o.r);
+    const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && !o.sleep && !o.air && hyp(o.x - k.x, o.y - k.y) < POWER.ginR + o.r);
     if (!f) continue;
     k.done = true; g.events.push({ k: 'ginsnap', x: k.x, y: k.y });
     const snap = () => {
       hit(g, f, POWER.ginDmg, 'gin');
       if (f.hp > 0 && f.kind !== 'boss') {
-        if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+        calm(g, f);
         f.stun = Math.max(f.stun, k.hold);
       }
     };
@@ -852,7 +892,7 @@ function powers(g, dt) {
   if ((g.puffT -= dt) <= 0) {   // the trail, and everything that burns: four times a second
     g.puffT = 0.25;
     for (const f of g.foes) {
-      const p = f.born <= 0 && g.puffs.find((q) => hyp(q.x - f.x, q.y - f.y) < q.r + f.r * 0.8);
+      const p = f.born <= 0 && !f.air && g.puffs.find((q) => hyp(q.x - f.x, q.y - f.y) < q.r + f.r * 0.8);
       if (p) burn(g, f, p.dps);
       if (f.fire > 0) burn(g, f, POWER.burn);
     }
@@ -886,7 +926,7 @@ function weight(g) {   // the counterweight: those close are thrown off a little
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
     if (f.hp <= 0 || f.born > 0 || f.sleep || f.kind === 'boss' || d >= R + f.r) continue;
-    if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+    calm(g, f);
     f.shove = { ux: d > 0.01 ? (f.x - m.x) / d : 0, uy: d > 0.01 ? (f.y - m.y) / d : -1, left: POWER.weightDist, soft: true };
   }
 }
@@ -910,12 +950,12 @@ export function act(g) {   // the screen calls it; true when it went off
     struck.push(f);
     if (f.kind === 'boss') continue;   // the boss is struck, not thrown, and keeps its wind
     const ux = d > 0.01 ? (f.x - m.x) / d : 0, uy = d > 0.01 ? (f.y - m.y) / d : -1;
-    if (f.act === 'wind' || f.act === 'go') { f.act = ''; f.left = 0; f.wait = Math.max(f.wait, 0.8); }
+    calm(g, f);
     f.shove = { ux, uy, left: POWER.pushDist };
     g.events.push({ k: 'shove', id: f.id, x: f.x, y: f.y, ax: ux, ay: uy });
     thrown.push(f);
   }
-  for (const z of g.zones) if (!z.rev && hyp(z.x - m.x, z.y - m.y) < R + z.r) { z.rev = true; g.events.push({ k: 'reverse', x: z.x, y: z.y, r: z.r }); }   // what the creatures threw turns on them
+  for (const z of g.zones) if (!z.rev && !z.solid && hyp(z.x - m.x, z.y - m.y) < R + z.r) { z.rev = true; g.events.push({ k: 'reverse', x: z.x, y: z.y, r: z.r }); }   // what the creatures threw turns on them
   onAct(g, thrown, struck);
   return true;
 }
@@ -945,7 +985,7 @@ function trap(g, dt) {   // the snare: the ray is drawn for a moment; then the f
 function sprung(g, s, dt) {   // true when the ray is gone
   if ((s.t += dt) >= POWER.snareLife) { if (!s.copy) g.events.push({ k: 'snareend' }); return true; }
   if (!s.armed) { if (s.t < POWER.snareArm) return false; s.armed = true; g.events.push({ k: 'snarearm', copy: !!s.copy }); }
-  const on = g.foes.filter((f) => f.hp > 0 && f.born <= 0 && !f.sleep && segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide)
+  const on = g.foes.filter((f) => f.hp > 0 && f.born <= 0 && !f.sleep && !f.air && segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide)
     .sort((a, b) => hyp(a.x - s.ax, a.y - s.ay) - hyp(b.x - s.ax, b.y - s.ay));
   if (!on.length) return false;
   g.events.push({ k: 'trip', x: on[0].x, y: on[0].y, ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, copy: !!s.copy });
@@ -1080,7 +1120,14 @@ function ahead(g, t) {
   return o;
 }
 // ---------- the creatures: act is '' (moving), 'wind' (the attack is being shown), 'go' (it is on) ----------
-const busy = (g) => g.foes.filter((f) => f.act === 'wind' || f.act === 'go').length + g.zones.length + (g.bubble ? 1 : 0);
+export function busy(g) {   // threats now: a creature in a move, a circle (the circles, the strips of one attack are one threat; a move of a creature is it alone), the bubble
+  const mine = new Set(), sets = new Set();
+  for (const f of g.foes) if (f.act === 'wind' || f.act === 'go' || f.move) mine.add(f.id);
+  for (const z of g.zones) sets.add(mine.has(z.own) ? z.own : z.set === undefined ? z : z.set);
+  for (const c of g.cracks) sets.add(mine.has(c.own) ? c.own : c.set);
+  const alone = [...sets].filter((x) => !mine.has(x)).length;
+  return mine.size + alone + (g.bubble ? 1 : 0);
+}
 const CHASE = new WeakMap();
 function chase(g, f) {   // a rock in the way: down the steps to the hero round the rocks; one field for all, made again every half second
   const n = navOf(g.part);
@@ -1108,6 +1155,18 @@ function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the
   f.x += (dx / d) * s; f.y += (dy / d) * s;
 }
 export const SECTOR = { r: 2.1, half: 0.75 };   // the crab's claw
+export const MOVES = {   // the new attacks, one number each so that the balance can turn them; `from`: the part (counted from one) they come in
+  floor: 0.45, open: 1.5,                                                                  // no new wind-up is shorter (with `fast` too); what an open creature takes more
+  leap: { from: 3, near: 2.6, far: 5, chance: 0.4, wind: 0.8, aim: 0.45, r: 1.2, fly: 0.35, open: 0.9 },   // the mushroom: a try once an approach; the place is fixed `aim` seconds ahead of her at the start
+  rush: { from: 4, daze: 1.0 }, again: { from: 6, wind: 0.5, aim: 0.5 },                      // the boar: a dash into a wall or a rock stuns it; from `again.from` a dash that met nothing is made once more
+  trail: { from: 3, n: 3, step: 0.25, gap: 1.9, wind: 0.85, r: 1.15, aim: 0.7 },             // the flower: every other time three circles in a line to her, on her and behind her
+  armor: { from: 6, dangerFrom: 3, share: 0.4, shot: 0.5, daze: 0.8 },                       // one of a group has armour (share of its health); a bolt does `shot` of itself to it; it breaks with a stun
+  stomp: { near: 3, r: 2.9, wind: 0.95, open: 1.0, gap: 5 },                                  // the bosses: when she is nearer than `near`, not oftener than every `gap` seconds
+  rocks: { half: 0.5, n: 4, gap: 1.6, step: 2.0, r: 1.15, wind: 0.95, aim: 0.9 },             // the first boss below `half` health: a row across her way with a gap between two circles
+  chain: { winds: [0.9, 0.6, 0.6], rest: 0.25, stuck: 2.4 },                                  // the second boss: three rams in a row
+  cracks: { n: 3, step: 0.5, half: 0.5, wind: 1.0, again: 0.55, aim: 0.5, min: 3 },           // three strips in a fan; below half a second fan in the gaps `again` seconds after the first strikes
+  call: { at: [0.66, 0.33], n: 2, cap: 4, wind: 0.9, grow: 0.5 },                             // the second boss calls mushrooms at these shares of health; no more than `cap` others
+};
 export const inSector = (f, o) => {
   const d = hyp(o.x - f.x, o.y - f.y);
   if (d > SECTOR.r + o.r * 0.5) return false;
@@ -1125,60 +1184,203 @@ export function dashEnd(g, f, len, stop = true) {   // where a dash along f.a en
   }
   return Math.max(0, d);
 }
+const rayLen = (g, x, y, a) => {   // from a point along an angle to the wall
+  const c = Math.cos(a), s = Math.sin(a);
+  let d = Infinity;
+  if (c > 0.001) d = Math.min(d, (W - x) / c); else if (c < -0.001) d = Math.min(d, -x / c);
+  if (s > 0.001) d = Math.min(d, (g.hi - y) / s); else if (s < -0.001) d = Math.min(d, (g.lo - y) / s);
+  return Number.isFinite(d) ? Math.max(0, d) : 0;
+};
+const free = (g, o, r) => { out(g, o, r); out(g, o, r); return o; };   // a point off the rocks and the walls
 function creature(g, f, dt) {
-  const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind];
+  const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind], part = g.part.i + 1;
   f.flash = Math.max(0, f.flash - dt);
   if (f.born > 0) { f.born -= dt; return; }
   if (f.sleep) return;
   if (f.stun > 0) { f.stun -= dt; return; }
+  if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
   f.wait -= dt;
   const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen
-  const fast = vw(g, 'fast') ? POWER.fastMul : 1, wind = (t) => { f.act = 'wind'; f.t = f.full = t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };
+  const fast = vw(g, 'fast') ? POWER.fastMul : 1;
+  const wind = (t, move = '') => { f.act = 'wind'; f.move = move; f.t = f.full = move ? Math.max(MOVES.floor, t * fast) : t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };   // a new move never winds shorter than MOVES.floor
+  const start = (move, o = {}) => g.events.push({ k: 'mstart', id: f.id, kind: f.kind, move, x: f.x, y: f.y, t: f.full, ...o });
+  const end = (move) => g.events.push({ k: 'mend', id: f.id, kind: f.kind, move, x: f.x, y: f.y });
   if (f.act === 'wind') f.t -= dt;
 
   if (f.kind === 'crab') {
     if (f.act === 'wind') {
-      if (f.t <= 0) { g.events.push({ k: 'snap', x: f.x, y: f.y, a: f.a }); if (inSector(f, m)) hurtMe(g, 'crab'); f.act = ''; f.wait = 0.9; }
+      if (f.t > 0) return;
+      if (f.move === 'leap') { f.act = 'go'; f.air = true; f.fly = MOVES.leap.fly; f.sx = f.x; f.sy = f.y; g.events.push({ k: 'leap', id: f.id, x: f.x, y: f.y, tx: f.tx, ty: f.ty, t: f.fly }); return; }
+      g.events.push({ k: 'snap', x: f.x, y: f.y, a: f.a }); if (inSector(f, m)) hurtMe(g, 'crab'); f.act = ''; f.wait = 0.9; f.hop = undefined;
       return;
+    }
+    if (f.act === 'go') {   // in the air: straight to the place, over the rocks
+      f.fly -= dt;
+      const k = clamp(1 - f.fly / MOVES.leap.fly, 0, 1);
+      f.x = f.sx + (f.tx - f.sx) * k; f.y = f.sy + (f.ty - f.sy) * k;
+      if (f.fly > 0) return;
+      f.x = f.tx; f.y = f.ty; f.air = false; f.act = ''; f.move = ''; f.wait = 0.9; f.hop = undefined;
+      if (hyp(m.x - f.x, m.y - f.y) < MOVES.leap.r) hurtMe(g, 'leap');
+      daze(g, f, MOVES.leap.open, 'leap'); end('leap');
+      return;
+    }
+    if (part >= MOVES.leap.from && ready && d >= MOVES.leap.near && d <= MOVES.leap.far) {
+      if (f.hop === undefined) f.hop = g.rnd() < MOVES.leap.chance;   // one try for each approach
+      if (f.hop) {
+        const o = free(g, ahead(g, MOVES.leap.aim), f.r + 0.05);   // the place is fixed now: a free point where she will be
+        f.tx = o.x; f.ty = o.y; f.a = Math.atan2(o.y - f.y, o.x - f.x);
+        wind(MOVES.leap.wind, 'leap'); start('leap', { tx: f.tx, ty: f.ty, r: MOVES.leap.r });
+        return;
+      }
     }
     if (d < 1.7 && ready) { f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(0.6); return; }
     if (d > 1.1) { const to = ahead(g, Math.min(0.9, d / 5)); walk(g, f, to.x, to.y, dt); }
   } else if (f.kind === 'ray') {
-    if (f.act === 'wind') { if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 7.5); g.events.push({ k: 'dash', x: f.x }); } return; }
-    if (f.act === 'go') { dash(g, f, 15, dt, 0.45); if (f.left <= 0) { f.act = ''; f.wait = 1.8 + g.rnd(); } return; }
+    if (f.act === 'wind') { if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 7.5); f.blocked = f.left < 7.5 - 1e-6; g.events.push({ k: 'dash', x: f.x }); } return; }
+    if (f.act === 'go') {
+      dash(g, f, 15, dt, 0.45);
+      if (f.left > 0) return;
+      f.act = '';
+      const again = f.move === 'redash';
+      if (f.blocked && part >= MOVES.rush.from) { f.move = ''; f.wait = 1.8 + g.rnd(); daze(g, f, MOVES.rush.daze, 'wall'); if (again) end('redash'); return; }   // it ran into a wall or a rock: stunned
+      if (!f.blocked && !again && part >= MOVES.again.from && inView) {   // it met nothing: once more, aimed anew
+        const to = ahead(g, MOVES.again.aim); f.a = Math.atan2(to.y - f.y, to.x - f.x);
+        wind(MOVES.again.wind, 'redash'); start('redash');
+        return;
+      }
+      f.move = ''; f.wait = 1.8 + g.rnd();
+      if (again) end('redash');
+      return;
+    }
     if (ready && d < 7.5) { const to = ahead(g, 0.8); f.a = Math.atan2(to.y - f.y, to.x - f.x); wind(0.75); return; }
     const a = Math.atan2(f.y - m.y, f.x - m.x) + 0.5 * f.turn;   // circles at a distance
     walk(g, f, m.x + Math.cos(a) * 4, m.y + Math.sin(a) * 4, dt);
     if (f.x < f.r + 0.1 || f.x > W - f.r - 0.1) f.turn = -f.turn;
   } else if (f.kind === 'clam') {
-    if (ready) { for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
-  } else {   // the boss rams; out of its way it sticks in the wall and is open to blows. Below half it also drops circles.
-    if (f.stuck > 0) { f.stuck -= dt; return; }
-    if (f.act === 'wind') {
-      if (f.t > 0.4) { const to = ahead(g, 0.45); f.a = Math.atan2(to.y - f.y, to.x - f.x); }   // follows the diver, then holds the line
+    if (f.cast) { f.t += dt; trail(g, f); return; }   // the trail: the circles come one after another
+    if (ready) {
+      if (part >= MOVES.trail.from && f.n++ % 2 === 1) {   // every other time: three circles in a line to her
+        const T = MOVES.trail, to = ahead(g, T.aim), dd = hyp(to.x - f.x, to.y - f.y), a = Math.atan2(to.y - f.y, to.x - f.x);
+        f.cast = [Math.max(0.9, dd - T.gap), dd, dd + T.gap].slice(0, T.n).map((l, i) => ({ at: i * T.step, x: clamp(f.x + Math.cos(a) * l, 0.3, W - 0.3), y: clamp(f.y + Math.sin(a) * l, g.lo + 0.3, g.hi - 0.3) }));
+        f.move = 'trail'; f.t = 0; f.wait = 2.3 + g.rnd(); f.flash = 0.08; f.full = Math.max(MOVES.floor, T.wind * fast); f.set = ++g.id;
+        g.events.push({ k: 'wind', kind: 'clam', x: f.x }); start('trail', { tx: f.cast[1].x, ty: f.cast[1].y, r: T.r });
+        trail(g, f);
+        return;
+      }
+      for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x });
+    }
+  } else boss(g, f, dt, { d, part, ready, inView, fast, wind, start, end });
+}
+function trail(g, f) {   // the circles of the flower's trail that are due; the last one ends the move
+  while (f.cast.length && f.t >= f.cast[0].at) {
+    const c = f.cast.shift();
+    g.zones.push({ x: c.x, y: c.y, r: MOVES.trail.r, t: 0, full: f.full, own: f.id, set: f.set, by: 'trail', last: f.cast.length ? null : { id: f.id, kind: f.kind, move: 'trail' } });
+  }
+  if (!f.cast.length) { f.cast = null; f.move = ''; }
+}
+function boss(g, f, dt, c) {   // the boss rams; out of its way it sticks in the wall and is open to blows. Below half the first drops circles and rocks; the second rams three times, cracks the floor and calls mushrooms.
+  const m = g.me, { d, ready, wind, start, end } = c, two = f.form === 2, S = MOVES.stomp;
+  const aim = () => { const to = ahead(g, 0.45); f.a = Math.atan2(to.y - f.y, to.x - f.x); };
+  if (f.stuck > 0) { f.stuck -= dt; return; }
+  if (f.act === 'wind') {
+    const mv = f.move;
+    if (!mv || mv === 'ram' || mv === 'chain') {
+      if (f.t > 0.4) aim();   // follows the diver, then holds the line
       if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 99, false); g.events.push({ k: 'ram', x: f.x }); }
       return;
     }
-    if (f.act === 'go') {
-      dash(g, f, 13, dt, 0.85);
-      if (f.left <= 0) { f.act = ''; f.stuck = 2.2; f.wait = 1; f.n++; g.events.push({ k: 'stuck', x: f.x, y: f.y }); }
-      return;
-    }
-    if (f.hp < f.max / 2 && f.drops > 0) {
-      if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 * fast }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
-      return;
-    }
-    if (ready) { f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return; }
-    if (d > 2) walk(g, f, m.x, m.y, dt);
+    if (f.t > 0) return;
+    f.act = '';
+    if (mv === 'cracks' && f.fan === 1 && f.hp < f.max / 2) { f.pause = MOVES.cracks.again; return; }   // below half: the second fan comes a moment after the first strikes (the move goes on)
+    f.move = ''; f.wait = mv === 'rocks' ? 1.2 : 1; f.fan = 0;
+    if (mv === 'stomp') daze(g, f, S.open, 'stomp');
+    end(mv);
+    return;
   }
+  if (f.act === 'go') {
+    dash(g, f, 13, dt, 0.85);
+    if (f.left > 0) return;
+    f.act = '';
+    if (two) {
+      f.chain = (f.chain || 0) + 1;
+      if (f.chain < MOVES.chain.winds.length) { f.pause = MOVES.chain.rest; return; }   // at the wall: only a pause
+      f.chain = 0; end('chain');
+    }
+    f.move = ''; f.stuck = two ? MOVES.chain.stuck : 2.2; f.wait = 1; f.n++; g.events.push({ k: 'stuck', x: f.x, y: f.y });
+    return;
+  }
+  if (f.pause > 0) {
+    if ((f.pause -= dt) > 0) return;
+    f.pause = 0;
+    if (f.move === 'chain') { f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(MOVES.chain.winds[f.chain], 'chain'); }
+    else if (f.move === 'cracks') { cracks(g, f, 2, wind); start('cracks', { fan: 2 }); }
+    return;
+  }
+  if (!two && f.hp < f.max / 2 && f.drops > 0) {
+    if (f.wait <= 0) { g.zones.push({ ...ahead(g, f.drops % 2 * 0.6), r: 1.15, t: 0, full: 0.95 * c.fast, by: 'rocks' }); f.drops--; f.wait = f.drops ? 0.45 : 1.1; g.events.push({ k: 'wind', kind: 'clam', x: f.x }); }
+    return;
+  }
+  if (ready) {
+    if (d < S.near && g.t - (f.stompT === undefined ? -99 : f.stompT) >= S.gap) {   // she is close: a stomp all round
+      f.stompT = g.t; wind(S.wind, 'stomp');
+      g.zones.push({ x: f.x, y: f.y, r: S.r, t: 0, full: f.full, own: f.id, set: ++g.id, by: 'stomp', solid: true });
+      start('stomp', { tx: f.x, ty: f.y, r: S.r });
+      return;
+    }
+    if (two) {
+      const C = MOVES.call, n = f.calls || 0;
+      if (n < C.at.length && f.hp <= f.max * C.at[n]) { f.calls = n + 1; call(g, f, wind, start); return; }
+      if ((f.alt = !f.alt)) { f.chain = 0; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(MOVES.chain.winds[0], 'chain'); start('chain'); return; }
+      if (d >= MOVES.cracks.min) { cracks(g, f, 1, wind); start('cracks', { fan: 1 }); return; }
+      return;
+    }
+    if (f.hp < f.max * MOVES.rocks.half && (f.alt = !f.alt)) { rocks(g, f, wind); start('rocks'); return; }
+    f.drops = 3; f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(f.hp < f.max / 2 ? 0.85 : 1.05); return;
+  }
+  if (d > 2) walk(g, f, m.x, m.y, dt);
+}
+function cracks(g, f, fan, wind) {   // three strips in a fan from the boss, the middle one on her; the second fan: two in the gaps of the first
+  const C = MOVES.cracks, to = ahead(g, C.aim);
+  if (fan === 1) f.base = Math.atan2(to.y - f.y, to.x - f.x);
+  f.fan = fan; wind(C.wind, 'cracks');
+  const set = ++g.id, offs = fan === 1 ? Array.from({ length: C.n }, (_, i) => (i - (C.n - 1) / 2) * C.step) : Array.from({ length: C.n - 1 }, (_, i) => (i - (C.n - 2) / 2) * C.step);
+  for (const o of offs) {
+    const a = f.base + o, len = rayLen(g, f.x, f.y, a);
+    g.cracks.push({ x: f.x, y: f.y, a, ex: f.x + Math.cos(a) * len, ey: f.y + Math.sin(a) * len, half: C.half, t: 0, full: f.full, set, own: f.id, fan });
+  }
+}
+function rocks(g, f, wind) {   // a row of circles across her way, with a gap between two of them
+  const R = MOVES.rocks, m = g.me, to = ahead(g, R.aim), v = hyp(m.vx, m.vy), l = hyp(m.x - f.x, m.y - f.y) || 1;
+  const ux = v > 0.5 ? m.vx / v : (m.x - f.x) / l, uy = v > 0.5 ? m.vy / v : (m.y - f.y) / l, px = -uy, py = ux;   // her way, and across it
+  const gp = 2 * R.r + R.gap, before = 1 + Math.floor(g.rnd() * (R.n - 1)), us = [];
+  for (let i = 0; i < R.n; i++) us.push(i < before ? -gp / 2 - R.step * (before - 1 - i) : gp / 2 + R.step * (i - before));
+  const on = Math.floor(g.rnd() * R.n);   // the circle that falls where she is going to be
+  wind(R.wind, 'rocks');
+  const set = ++g.id;
+  us.forEach((u, i) => {
+    const x = to.x + px * (u - us[on]), y = to.y + py * (u - us[on]);
+    if (i !== on && (x < 0 || x > W || y < g.lo || y > g.hi)) return;   // off the world: gone
+    g.zones.push({ x, y, r: R.r, t: 0, full: f.full, own: f.id, set, by: 'rocks', solid: true });
+  });
+}
+function call(g, f, wind, start) {   // the mushrooms are called: they grow near it, no more than `cap` others
+  const C = MOVES.call, m = g.me, others = g.foes.filter((o) => o !== f && o.hp > 0 && o.kind !== 'boss').length, n = Math.min(C.n, C.cap - others), ids = [];
+  wind(C.wind, 'call');
+  const base = Math.atan2(m.y - f.y, m.x - f.x);
+  for (let i = 0; i < n; i++) {
+    const c = spawn(g, g.part, 'crab', f.grp, null), a = base + (i ? -1 : 1) * 1.6;
+    c.x = f.x + Math.cos(a) * 2.4; c.y = f.y + Math.sin(a) * 2.4; free(g, c, c.r);
+    c.born = f.full + C.grow; c.wait = 0.7 + g.rnd() * 0.7; ids.push(c.id);
+  }
+  g.events.push({ k: 'call', id: f.id, ids }); start('call', { ids });
 }
 function dash(g, f, v, dt, wide) {
   const s = Math.min(f.left, v * dt), x = f.x, y = f.y;
   f.x += Math.cos(f.a) * s; f.y += Math.sin(f.a) * s; f.left -= s;
   if (f.left < 0.001) f.left = 0;
-  if (segDist(g.me.x, g.me.y, x, y, f.x, f.y) < wide + g.me.r * 0.8) hurtMe(g, f.kind);
+  if (segDist(g.me.x, g.me.y, x, y, f.x, f.y) < wide + g.me.r * 0.8) hurtMe(g, f.kind === 'boss' ? 'ram' : f.kind);
 }
 
 // ---------- a step ----------
@@ -1200,7 +1402,12 @@ export function step(g, dx, dy, dt) {
   for (const z of g.zones) if ((z.t += dt) >= z.full) {
     z.done = true; g.events.push({ k: 'pop', x: z.x, y: z.y, r: z.r });
     if (z.rev) blast(g, z.x, z.y, z.r, POWER.pushTurn, 'push');   // turned by the push: it bursts on the creatures
-    else if (hyp(g.me.x - z.x, g.me.y - z.y) < z.r) hurtMe(g, 'clam');
+    else if (hyp(g.me.x - z.x, g.me.y - z.y) < z.r) hurtMe(g, z.by || 'clam');
+    if (z.last) g.events.push({ k: 'mend', ...z.last, x: z.x, y: z.y });
+  }
+  for (const c of g.cracks) if ((c.t += dt) >= c.full) {   // the strips strike
+    c.done = true; g.events.push({ k: 'crack', x: c.x, y: c.y, ex: c.ex, ey: c.ey, half: c.half, fan: c.fan });
+    if (segDist(g.me.x, g.me.y, c.x, c.y, c.ex, c.ey) < c.half + g.me.r * 0.8) hurtMe(g, 'cracks');
   }
   for (const b of g.bolts) {
     b.t += dt;
@@ -1220,7 +1427,7 @@ export function step(g, dx, dy, dt) {
     else if (b.t > 2 || (b.range && b.go >= b.range) || b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y)) b.done = true;
   }
   trap(g, dt);
-  g.foes = g.foes.filter((f) => f.hp > 0); g.bolts = g.bolts.filter((b) => !b.done); g.zones = g.zones.filter((z) => !z.done);
+  g.foes = g.foes.filter((f) => f.hp > 0); g.bolts = g.bolts.filter((b) => !b.done); g.zones = g.zones.filter((z) => !z.done); g.cracks = g.cracks.filter((c) => !c.done);
   progress(g, dt);
 }
 
@@ -1230,9 +1437,12 @@ export function danger(g, x, y) {
   const o = { x, y, r: g.me.r };
   let d = 0;
   for (const z of g.zones) d += Math.max(0, z.r + 0.3 - hyp(x - z.x, y - z.y)) * 3;
+  for (const c of g.cracks) d += Math.max(0, c.half + 0.65 - segDist(x, y, c.x, c.y, c.ex, c.ey)) * 3;
   if (g.bubble) d += Math.max(0, RULES.bubbleR + 0.3 - hyp(x - g.bubble.x, y - g.bubble.y)) * 3;
   for (const f of g.foes) {
     if (f.ice > 0.4 || f.sleep) continue;
+    if (f.move === 'leap') { if (f.act) d += Math.max(0, MOVES.leap.r + 0.3 - hyp(x - f.tx, y - f.ty)) * 3; continue; }   // the place she is shown
+    if (f.move && f.move !== 'ram' && f.move !== 'chain' && f.move !== 'redash') continue;   // the rest are circles and strips: counted above
     if (f.kind === 'crab' && f.act === 'wind' && inSector(f, { ...o, r: 0.8 })) d += 3 - hyp(x - f.x, y - f.y);
     if ((f.kind === 'ray' || f.kind === 'boss') && (f.act === 'wind' || f.act === 'go')) {
       const l = dashEnd(g, f, f.kind === 'ray' ? 7.5 : 99, f.kind === 'ray'), w = (f.kind === 'ray' ? 0.45 : 0.85) + 0.65;
