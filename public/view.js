@@ -1,6 +1,6 @@
 // The picture of the fight: one unbroken world seen through a camera that follows the hero upwards, drawn from sprites (public/art);
 // the warnings of attacks are drawn last, on top of everything, so that nothing hides them. Only what is in view is drawn.
-import { W, VIEW, RULES, POWER, SECTOR, MOVES, dashEnd, gateRow, targets, has } from './sim.js';
+import { W, VIEW, RULES, frameLeft, POWER, SECTOR, MOVES, dashEnd, gateRow, targets, has } from './sim.js';
 import { TINT, HOW, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
@@ -317,7 +317,7 @@ export const cam = { top: 0, left: 0, set: false };
 const floorEnd = (g) => { const low = g.parts.reduce((a, o) => (o.bottom > a.bottom ? o : a)); return low.back.ops.length ? Infinity : low.bottom + 2; };
 export function follow(g, box, dt, snap) {
   const vh = box.h / box.k, vw = box.w / box.k, want = Math.min(g.me.y - vh * 0.6, floorEnd(g) - vh);
-  const EDGE_SEEN = 0.8, wantX = vw >= W ? (W - vw) / 2 : Math.max(-EDGE_SEEN, Math.min(W - vw + EDGE_SEEN, g.me.x - vw / 2));   // a wide screen: the field stands in the middle
+  const wantX = vw >= W ? (W - vw) / 2 : frameLeft(g.me.x, vw);   // a wide screen: the field stands in the middle
   if (snap || !cam.set || dt <= 0) { cam.top = want; cam.left = wantX; cam.set = true; }
   else { const a = 1 - Math.exp(-dt / 0.15); cam.top += (want - cam.top) * a; cam.left += (wantX - cam.left) * a; }
 }
@@ -905,7 +905,12 @@ function pointers(g, s, box, now) {
     // sideways: at the edge, below the row of cards (and the pause button above it), above the push button on the right
     let px, py, rot = 0;
     if (!inY) { px = Math.max(m, Math.min(box.w - m, sx)); if (!up) px = Math.min(px, box.w - 96 * d - size); py = up ? top + size : bot - size; rot = up ? 0 : Math.PI; }
-    else { px = side < 0 ? m : box.w - m; py = Math.max(top + 42 * d + size, Math.min(bot - size - (side > 0 ? 104 * d : 0), sy)); rot = side < 0 ? -Math.PI / 2 : Math.PI / 2; }
+    else {
+      const lo = top + 42 * d + size, hi = bot - size - (side > 0 ? 104 * d : 0);
+      px = side < 0 ? m : box.w - m; rot = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      if (side > 0 && hi < lo) { px = box.w - 96 * d - size - m; py = Math.max(lo, Math.min(bot - size, sy)); }   // a low screen: no room between the row of cards and the push button, so the arrow stands left of the button
+      else py = Math.max(lo, Math.min(hi, sy));
+    }
     const bob = Math.sin(now * 6) * size * 0.2;
     g.save(); g.translate(px + (inY ? -side * bob : 0), py + (inY ? 0 : up ? -bob : bob)); g.rotate(rot);
     g.fillStyle = c; g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = size * 0.2; g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.9, size * 0.7); g.lineTo(0, size * 0.25); g.lineTo(-size * 0.9, size * 0.7); g.closePath(); g.stroke(); g.fill();

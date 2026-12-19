@@ -112,6 +112,7 @@ function resize() {
   const k = Math.min(view.w / VIEW, view.h / 16);   // VIEW units across the screen; the camera follows her sideways, and on a wide screen the field stands in the middle
   cam.set = false;   // after a turn of the screen the camera stands in place at once
   box = { x: 0, dpr: c.dpr, k: k * c.dpr, w: c.W, h: c.H, top: (view.top + 54) * c.dpr, bot: (view.insets.b + 12) * c.dpr };
+  if (g) g.view = box.w / box.k;   // the width that is seen: the rule of what is in the frame takes it
 }
 initShell({ resize });
 
@@ -164,7 +165,7 @@ const kit = () => {   // the profile's kit; ?bow=, ?act=, ?talis=a,b and ?vows=a
 function start() {
   const k = kit();
   g = create(Number(ask.get('seed')) || (Math.random() * 1e9) | 0, Math.max(0, Math.min(ROOMS.length - 1, Number(ask.get('at')) | 0)), null, k);
-  cam.set = false;
+  cam.set = false; g.view = box.w / box.k;
   checking = CHECKS.some((k) => ask.has(k));   // a run set up by the address is not a record
   auto = ask.has('bot') ? bot(ask.get('bot'), 'focus', g.bow) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
   counted = false; endNews = []; endBefore = null; hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();

@@ -1,7 +1,8 @@
 // The wide field: W = 16, the screen shows VIEW = 12 round the hero; the charge comes at any distance; nothing off the sides of the screen is shot or starts an attack.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULES, W, VIEW, LAYOUTS, create, choose, step, targets, play, mesh, layoutRocks } from '../public/sim.js';
+import { readFileSync } from 'node:fs';
+import { RULES, W, VIEW, EDGE_SEEN, LAYOUTS, create, choose, step, targets, play, mesh, layoutRocks, inFrame, frameLeft } from '../public/sim.js';
 
 const dt = 1 / 60;
 const lone = (kind, fx, fy, hx = 3) => {   // one awake creature, nothing else, no rocks; the hero at (hx, 0)
@@ -36,19 +37,38 @@ test('blood (the second charge) and the brace go on far from the creatures, at `
   assert.ok(far.g.me.over > 0, `over ${far.g.me.over}`);
   assert.ok(near.g.me.over > far.g.me.over * 1.2 || near.g.me.over >= 1, `${near.g.me.over} against ${far.g.me.over}`);
 });
-test('a creature beyond half of the view sideways is not shot, one inside it is; the same for the hero seeing it', () => {
-  assert.equal(targets(lone('crab', 3 + VIEW / 2 + 0.5, -1).g).length, 0);
-  assert.equal(targets(lone('crab', 3 + VIEW / 2 - 0.5, -1).g).length, 1);
-  assert.equal(targets(lone('crab', 10 - VIEW / 2 - 0.5, -1, 10).g).length, 0, 'to the left too');
+test('what is on the screen is seen: in the middle of the field half the view each way, at the left wall up to the edge of the camera, with g.view the wider screen', () => {
+  assert.equal(targets(lone('crab', 8 + VIEW / 2 + 0.5, -1, 8).g).length, 0);
+  assert.equal(targets(lone('crab', 8 + VIEW / 2 - 0.5, -1, 8).g).length, 1);
+  assert.equal(targets(lone('crab', 8 - VIEW / 2 - 0.5, -1, 8).g).length, 0, 'to the left too');
+  assert.equal(targets(lone('crab', 8, -1, 1).g).length, 1, 'at the left wall a creature 7 away is on the screen');
+  assert.equal(targets(lone('crab', 6.5 + 8, -1, 8).g).length, 0, 'dx 6.5 in the middle: not');
+  const w = lone('crab', 15.5, -1, 8); assert.equal(targets(w.g).length, 0, 'dx 7.5 is off the screen of 12'); w.g.view = 20; assert.equal(targets(w.g).length, 1, 'g.view = 20: the whole field');
+  const n = lone('crab', 13, -1, 8); n.g.view = 8; assert.equal(targets(n.g).length, 0, 'a narrow screen');
 });
-test('a creature off the side of the screen starts no attack, one in view does; a boss is not held', () => {
-  const winds = (kind, dx, hx = 3) => { const { g, f } = lone(kind, hx + dx, 0, hx); f.hp = f.max = 1e6; let n = 0; for (let i = 0; i < 20; i++) { step(g, 0, 0, dt); n += g.events.filter((e) => e.k === 'wind' || e.k === 'mstart').length; g.events.length = 0; } return n; };
-  assert.equal(winds('ray', VIEW / 2 + 1, 2), 0, 'a ray off the screen');
-  assert.ok(winds('ray', VIEW / 2 - 1, 2) > 0, 'a ray in view');
-  assert.equal(winds('crab', VIEW / 2 + 0.8, 2), 0);
+test('inFrame: the edge is the camera\'s (frameLeft, which view.js follow uses too), the whole field when the screen is wider than it', () => {
+  const g = { me: { x: 1 }, view: 12 };
+  assert.ok(inFrame(g, -EDGE_SEEN + 0.01) && inFrame(g, 12 - EDGE_SEEN - 0.01) && !inFrame(g, 12 - EDGE_SEEN + 0.01));
+  g.me.x = W - 1; assert.ok(inFrame(g, W - 12 + EDGE_SEEN + 0.01) && !inFrame(g, W - 12 + EDGE_SEEN - 0.01));
+  g.view = W; assert.ok(inFrame(g, -5) && inFrame(g, 30));
+  assert.equal(frameLeft(8, 12), 2);
+  assert.match(readFileSync(new URL('../public/view.js', import.meta.url), 'utf8'), /frameLeft\(g\.me\.x, vw\)/, 'follow takes the left edge from frameLeft');   // view.js cannot be imported in node (the canvas), so the camera is checked in its text
+});
+test('a creature off the screen starts no attack, one on it does (also at the left wall, dx 7); a boss is not held', () => {
+  const winds = (kind, fx, hx) => { const { g, f } = lone(kind, fx, 0, hx); f.hp = f.max = 1e6; let n = 0; for (let i = 0; i < 20; i++) { step(g, 0, 0, dt); n += g.events.filter((e) => e.k === 'wind' || e.k === 'mstart').length; g.events.length = 0; } return n; };
+  assert.equal(winds('ray', 8 + 6.5, 8), 0, 'a ray off the screen (dx 6.5 in the middle)');
+  assert.ok(winds('ray', 8 + 5, 8) > 0, 'a ray on it');
+  assert.ok(winds('ray', 1 + 7, 1) > 0, 'at the left wall dx 7 is on the screen: it attacks');
+  assert.equal(winds('crab', 8 + 6.5, 8), 0);
   const b = lone('boss', 14, 0, 2); b.f.form = 1; b.f.hp = b.f.max = 1e6; b.f.r = 1.05; let n = 0;
   for (let i = 0; i < 60; i++) { step(b.g, 0, 0, dt); n += b.g.events.filter((e) => e.k === 'wind' || e.k === 'mstart' || e.k === 'ram').length; b.g.events.length = 0; }
   assert.ok(n > 0 || b.f.act !== '' || b.f.move !== '', 'the boss wakes to its moves from the far side');
+});
+test('a sleeper wakes by nearness only when it is on the screen', () => {
+  const sleeper = (fx, hx) => { const { g, f } = lone('crab', fx, 0, hx); f.sleep = true; f.stun = 0; step(g, 0, 0, dt); return f.sleep; };
+  assert.equal(sleeper(14.8, 8), true, '6.8 away, off the screen (the edge is at 14)');
+  assert.equal(sleeper(13, 8), false, '5 away, on it');
+  assert.equal(sleeper(14.8, 8) && (() => { const { g, f } = lone('crab', 14.8, 0, 8); f.sleep = true; g.view = 20; step(g, 0, 0, dt); return f.sleep; })(), false, 'a wide screen: on it');
 });
 test('every layout keeps its rocks and gates inside the field and leaves ways of 2.5 and more (mirrored, shifted, both gates)', () => {
   for (let k = 0; k < LAYOUTS.length; k++) for (const mirror of [false, true]) for (const len of [24, 28, 32]) for (const ops of [[{ x: W / 2 - 3 }, { x: W / 2 + 3 }], [{ x: W / 2 }]]) {

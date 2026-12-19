@@ -30,7 +30,9 @@
 // Events: mstart {id,kind,move,x,y,t,tx?,ty?,r?} (a move is shown) and mend {id,kind,move,x,y} (it is over); daze {id,x,y,len,why} (leap, stomp, wall, armor), dazeend {id,x,y}, armorbreak {id,x,y,max}, call {id,ids}, crack {x,y,ex,ey,half,fan} (a strip strikes); hit has armor: true when the armour took it and weak: true on an open one.
 // g.log.hurts {key: hearts} (crab, leap, ray, clam, trail, ram, stomp, rocks, cracks, bubble) and g.log.hurtAt {part index: {key: hearts}}.
 // g.log is what the meta deeds are read from: shoved (creatures killed by the push), dares (dangerous parts cleared), streak / best (parts in a row cleared without a hit, now / most), bossHp [hearts left at each boss cleared], maxStep (the highest step of a card she ever had), maxWays (most ways at once), links [the links she ever had on]; g.secondUsed, g.secondAt.
-export const W = 16, VIEW = 12, BOSS_LEN = 13.5;   // the field is W wide, the screen shows VIEW of it round the hero
+export const W = 16, VIEW = 12, BOSS_LEN = 13.5, EDGE_SEEN = 0.8;   // the field is W wide, the screen shows VIEW of it round the hero (g.view when a client sets it); the camera may show EDGE_SEEN beyond the side walls
+export const frameLeft = (x, v) => Math.max(-EDGE_SEEN, Math.min(W - v + EDGE_SEEN, x - v / 2));   // the left edge of the screen for a hero at x: the camera and the rule of what is seen both take it from here
+export const inFrame = (g, x) => { const v = Math.min(W, g.view || VIEW); if (v >= W) return true; const l = frameLeft(g.me.x, v); return x >= l && x <= l + v; };   // x is on the screen
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
   aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8, wake: 7.5,   // nothing further than `reach` is shot or struck by the hero; a group wakes when she is nearer than `wake`
@@ -551,7 +553,7 @@ function mark(g, f, t) {
   f.mark = Math.max(f.mark, t);
   g.events.push({ k: 'mark', id: f.id, x: f.x, y: f.y });
 }
-export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach && Math.abs(f.x - g.me.x) <= VIEW / 2;   // nothing further than `reach`, or off the sides of the screen, is shot, struck or zapped
+export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach && inFrame(g, f.x);   // nothing further than `reach`, or off the sides of the screen, is shot, struck or zapped
 function wake(g, grp) {
   const ids = g.foes.filter((f) => f.grp === grp && f.sleep);
   if (!ids.length) return;
@@ -905,7 +907,7 @@ function twins(g, dt) {   // the double of echo's run: stands where she set off 
   g.twins = g.twins.filter((w) => (w.t += dt) < w.life);
   for (const w of g.twins) {
     if ((w.cd -= dt) > 0) continue;
-    const t = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && hyp(f.x - w.x, f.y - w.y) <= RULES.reach && clear(g, w.x, w.y, f.x, f.y)).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
+    const t = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && inFrame(g, f.x) && hyp(f.x - w.x, f.y - w.y) <= RULES.reach && clear(g, w.x, w.y, f.x, f.y)).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
     if (t) { w.cd = POWER.twinEvery; shoot(g, t, RULES.dmg * POWER.twinDmg, false, 0, { from: w, copy: true }); }
   }
 }
@@ -1007,7 +1009,7 @@ function ray(g, o, t, vol, k, copy) {   // the snare's ray from a point to a cre
 }
 function replay(g, vol, k, from) {   // the echo of a volley: the same shape from a point at a share of the strength; what it makes is a copy
   const m = g.me, o = from || m, cv = { id: ++g.volN, full: true, copy: true, slain: new Set(), mul: vol.mul, n: vol.n, sum: vol.sum, kills: 0 };
-  const live = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && hyp(f.x - o.x, f.y - o.y) <= RULES.reach && clear(g, o.x, o.y, f.x, f.y))
+  const live = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && inFrame(g, f.x) && hyp(f.x - o.x, f.y - o.y) <= RULES.reach && clear(g, o.x, o.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - o.x, a.y - o.y) - hyp(b.x - o.x, b.y - o.y));
   const opt = { vol: cv, copy: true, from: o === m ? undefined : o };
   g.events.push({ k: 'echo', x: o.x, y: o.y });
@@ -1205,7 +1207,7 @@ function creature(g, f, dt) {
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
   f.wait -= dt;
-  const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || Math.abs(f.x - m.x) <= VIEW / 2), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
+  const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || inFrame(g, f.x)), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
   const fast = vw(g, 'fast') ? POWER.fastMul : 1;
   const wind = (t, move = '') => { f.act = 'wind'; f.move = move; f.t = f.full = move ? Math.max(MOVES.floor, t * fast) : t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };   // a new move never winds shorter than MOVES.floor
   const start = (move, o = {}) => g.events.push({ k: 'mstart', id: f.id, kind: f.kind, move, x: f.x, y: f.y, t: f.full, ...o });
@@ -1390,7 +1392,7 @@ function dash(g, f, v, dt, wide) {
 export function step(g, dx, dy, dt) {
   if (g.over || g.pick) return;
   g.t += dt;
-  for (const f of g.foes) if (f.sleep && hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.wake) wake(g, f.grp);
+  for (const f of g.foes) if (f.sleep && hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.wake && inFrame(g, f.x)) wake(g, f.grp);
   diver(g, dx, dy, dt);
   powers(g, dt);
   shoves(g, dt);
