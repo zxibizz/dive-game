@@ -192,7 +192,7 @@ export default {
   "tl.bold": "Daredevil",
   "tl.knot": "Knot",
   "tl.grit": "Grit",
-  "tl.heart": "Second Heart",
+  "tl.heart": "Big Heart",
   "tl.early": "Early Trophy",
   "tl.ripe": "Ripeness",
   "tl.second": "Second Chance",

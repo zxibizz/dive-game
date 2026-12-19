@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Waaghals",
   "tl.knot": "Knoop",
   "tl.grit": "Vasthoudendheid",
-  "tl.heart": "Tweede hart",
+  "tl.heart": "Groot hart",
   "tl.early": "Vroege trofee",
   "tl.ripe": "Rijpheid",
   "tl.second": "Tweede kans",

@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Śmiałek",
   "tl.knot": "Węzeł",
   "tl.grit": "Upór",
-  "tl.heart": "Drugie serce",
+  "tl.heart": "Duże serce",
   "tl.early": "Wczesne trofeum",
   "tl.ripe": "Dojrzałość",
   "tl.second": "Druga szansa",

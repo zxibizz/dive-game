@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Téméraire",
   "tl.knot": "Nœud",
   "tl.grit": "Ténacité",
-  "tl.heart": "Second cœur",
+  "tl.heart": "Grand cœur",
   "tl.early": "Trophée précoce",
   "tl.ripe": "Maturité",
   "tl.second": "Seconde chance",

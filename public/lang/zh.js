@@ -191,7 +191,7 @@ export default {
   "tl.bold": "无畏",
   "tl.knot": "结",
   "tl.grit": "倔强",
-  "tl.heart": "第二颗心",
+  "tl.heart": "大心脏",
   "tl.early": "早到的战利品",
   "tl.ripe": "成熟",
   "tl.second": "第二次机会",

@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Gözü Pek",
   "tl.knot": "Düğüm",
   "tl.grit": "İnat",
-  "tl.heart": "İkinci Kalp",
+  "tl.heart": "Büyük Kalp",
   "tl.early": "Erken Kupa",
   "tl.ripe": "Olgunluk",
   "tl.second": "İkinci Şans",

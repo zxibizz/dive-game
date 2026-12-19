@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Destemido",
   "tl.knot": "Nó",
   "tl.grit": "Teimosia",
-  "tl.heart": "Segundo coração",
+  "tl.heart": "Grande coração",
   "tl.early": "Troféu cedo",
   "tl.ripe": "Maturidade",
   "tl.second": "Segunda chance",

@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Смельчак",
   "tl.knot": "Узел",
   "tl.grit": "Упрямство",
-  "tl.heart": "Второе сердце",
+  "tl.heart": "Большое сердце",
   "tl.early": "Ранний трофей",
   "tl.ripe": "Зрелость",
   "tl.second": "Второй шанс",

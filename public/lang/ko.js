@@ -191,7 +191,7 @@ export default {
   "tl.bold": "대담함",
   "tl.knot": "매듭",
   "tl.grit": "끈기",
-  "tl.heart": "두 번째 심장",
+  "tl.heart": "큰 심장",
   "tl.early": "이른 전리품",
   "tl.ripe": "숙성",
   "tl.second": "두 번째 기회",

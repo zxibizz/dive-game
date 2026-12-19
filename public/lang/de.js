@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Wagemut",
   "tl.knot": "Knoten",
   "tl.grit": "Zähigkeit",
-  "tl.heart": "Zweites Herz",
+  "tl.heart": "Großes Herz",
   "tl.early": "Früher Pokal",
   "tl.ripe": "Reife",
   "tl.second": "Zweite Chance",

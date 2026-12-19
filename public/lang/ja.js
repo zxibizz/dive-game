@@ -191,7 +191,7 @@ export default {
   "tl.bold": "大胆",
   "tl.knot": "結び目",
   "tl.grit": "粘り",
-  "tl.heart": "二つ目の心臓",
+  "tl.heart": "大きな心臓",
   "tl.early": "早い戦利品",
   "tl.ripe": "熟成",
   "tl.second": "二度目の機会",

@@ -193,6 +193,7 @@ function hud() {
   const s = `${g.me.hp}|${g.max}|${g.part.i}|${JSON.stringify(g.own)}`;
   if (s === shown) return;
   shown = s;
+  $('hearts').classList.toggle('big', g.max > 6);
   $('hearts').innerHTML = Array.from({ length: g.max }, (_, i) => `<i${i < g.me.hp ? '' : ' class="no"'}></i>`).join('');
   $('where').innerHTML = ROOMS.map((_, i) => `<i class="${i < g.part.i ? 'done' : i === g.part.i ? 'now' : ''}${i === 4 || i === ROOMS.length - 1 ? ' boss' : ''}"></i>`).join('');
   $('build').innerHTML = ownHtml(g);

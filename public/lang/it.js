@@ -191,7 +191,7 @@ export default {
   "tl.bold": "Temerario",
   "tl.knot": "Nodo",
   "tl.grit": "Tenacia",
-  "tl.heart": "Secondo cuore",
+  "tl.heart": "Grande cuore",
   "tl.early": "Trofeo precoce",
   "tl.ripe": "Maturità",
   "tl.second": "Seconda occasione",
