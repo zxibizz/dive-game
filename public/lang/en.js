@@ -120,6 +120,7 @@ export default {
   "l.scorch": "Scorch",
   "l.scorch.d": "a bomb, a gin and a blast leave fire for {0} s",
   "link.on": "Link!",
+  "d.trap": "Traps",
   "d.fire": "Trail blast",
   "d.cut": "Reaping",
   "d.echo": "Echo",

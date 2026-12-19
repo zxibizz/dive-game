@@ -64,8 +64,8 @@ export function ruleText(way, slot, step) {
   return fill(t(`w.${id}.1`), pairs.map((p) => p[s]), step === 2 ? pairs.map((p) => p[0] !== p[1]) : null);
 }
 export const linkText = (l) => fill(t(`l.${l}.d`), LINKNUMS[l]);
-export const HOW = { shot: '#fff', volley: '#ffc857', spark: TINT.storm, ice: '#d4f3ff', burn: '#ff8a3c', boom: '#ffb04a', exec: TINT.hunt, gin: TINT.trap, wolf: TINT.pack, fly: TINT.pack, push: '#9fe8ff', echo: TINT.echo, cut: TINT.blood, fire: '#ff6a2a' };   // the colour of the number of each kind of damage
-export const DMG_NAME = { shot: 'd.shot', volley: 'd.volley', spark: 'w.storm.shot', ice: 'd.ice', burn: 'w.storm.run', boom: 'd.boom', exec: 'w.hunt.volley', gin: 'w.trap.volley', push: 'd.push', wolf: 'w.pack.volley', fly: 'w.pack.shot', echo: 'd.echo', cut: 'd.cut', fire: 'd.fire' };   // a name for every `how` of sim.js
+export const HOW = { shot: '#fff', volley: '#ffc857', spark: TINT.storm, ice: '#d4f3ff', burn: '#ff8a3c', boom: '#ffb04a', exec: TINT.hunt, gin: TINT.trap, wolf: TINT.pack, fly: TINT.pack, push: '#9fe8ff', echo: TINT.echo, cut: TINT.blood, fire: '#ff6a2a', puff: '#ff7a3a', spikes: '#e4ebf2', flame: '#ffd45a', trap: '#ff5a2a' };   // the colour of the number of each kind of damage
+export const DMG_NAME = { shot: 'd.shot', volley: 'd.volley', spark: 'w.storm.shot', ice: 'd.ice', burn: 'w.storm.run', boom: 'd.boom', exec: 'w.hunt.volley', gin: 'w.trap.volley', push: 'd.push', wolf: 'w.pack.volley', fly: 'w.pack.shot', echo: 'd.echo', cut: 'd.cut', fire: 'd.fire', puff: 'd.trap', spikes: 'd.trap', flame: 'd.trap', trap: 'd.trap' };   // a name for every `how` of sim.js
 export const wayName = (way) => t('a.' + way);
 export const cardName = (way, slot) => t(`w.${way}.${slot}`);
 const linkLine = (l) => `${t('l.' + l)} — ${linkText(l)}`;
