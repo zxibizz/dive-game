@@ -63,3 +63,10 @@ test('an old save becomes a profile that keeps the record, the wins and the part
   assert.deepEqual(mend(JSON.parse(JSON.stringify(p))), p);
   assert.equal(mend(undefined).runs, 0);
 });
+
+test('every picture that view.js loads is a file of public/art', () => {
+  const src = readFileSync(new URL('../public/view.js', import.meta.url), 'utf8'), dim = /const DIM = \{[^\n]*\n([\s\S]*?)\n\};/.exec(src)[1];
+  const names = [...dim.matchAll(/(?:^|[\s,])'?([a-z][a-z-]*)'?: \[\d+, \d+\]/g)].map((m) => m[1]);
+  assert.ok(names.includes('hog') && names.includes('spikes-on') && names.length > 60, `${names.length} names`);
+  for (const n of names) assert.doesNotThrow(() => readFileSync(new URL(`../public/art/${n}.webp`, import.meta.url)), n);
+});

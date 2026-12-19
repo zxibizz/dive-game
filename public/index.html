@@ -76,6 +76,7 @@
   #title { display: block; width: min(300px, 70vw); height: auto; aspect-ratio: 3 / 2; margin: -2vh 0 -1vh; pointer-events: none; }
   @media (max-height: 700px) { #title { width: 132px; margin: -1vh 0 -2vh; } #home h1 { margin: 1vh 0 1vh; } #home .mid { gap: 11px; } }
   @media (max-height: 460px) { #title { display: none; } }
+  #prog { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; } #waves { display: flex; gap: 5px; height: 8px; } #waves i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .25); box-shadow: 0 0 0 1px #2a1a10; } #waves i.done { background: #ffc857; } #waves i.now { background: #ff5a4a; } #waves i.flash { animation: wave .7s ease-out; } @keyframes wave { 0% { transform: scale(2.4); background: #fff; } 100% { transform: scale(1); } }
   #where { display: flex; gap: 3px; align-items: center; } #where i { width: 8px; height: 12px; border-radius: 3px; background: rgba(255, 255, 255, .22); } #where i.done { background: #ffc857; box-shadow: 0 0 0 1px #2a1a10; } #where i.now { background: #fff; transform: scaleY(1.3); } #where i.boss { width: 12px; box-shadow: inset 0 0 0 2px #ff5a4a; } #where i.boss.done { background: #ff5a4a; }
 
   /* the meta: home rows, the end choice, sheets */
@@ -129,7 +130,7 @@
 <div class="hud" id="hud" hidden>
   <button class="ib" id="btnPause" data-t-aria="kit.pause"><svg><use href="#i-pause"/></svg></button>
   <span id="hearts"></span>
-  <span id="where" class="num"></span>
+  <span id="prog"><span id="where" class="num"></span><span id="waves" aria-hidden="true"></span></span>
 </div>
 <div class="row" id="build" hidden></div>
 <div id="plaque" hidden></div>
