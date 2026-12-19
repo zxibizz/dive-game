@@ -38,7 +38,7 @@ export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
   aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8,   // nothing further than `reach` is shot or struck by the hero
   chargeRun: 5.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8,   // a full charge is a run of 5.5 units while any creature is out, near it or far
-  touch: 0.08, knock: 1.2, knockTime: 0.12, halt: 0.5,   // touch: how deep the bodies must overlap; she is thrown `knock` off in `knockTime`; the creature stands `halt` seconds
+  touch: 0.08, knock: 1.2, knockTime: 0.12, halt: 0.5, groggy: 0.4,   // touch: how deep the bodies must overlap; she is thrown `knock` off in `knockTime`; the creature stands `halt` seconds; one that has just come round from a stun or the ice does not bump for `groggy`
   waveIn: 0.6, born: 0.9, waveNear: 4.5, waveFar: 10,   // waves: the first one after she enters; the mark on the ground before a creature is out; how near her and how far it may appear
   still: 2, bubble: 1, bubbleR: 1.15,
   slots: 4, rerolls: 2, breath: 2, spring: 2, danger: 1.25,
@@ -555,6 +555,7 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
 }
 function progress(g, dt) {
   const p = g.part, m = g.me, last = p.i === ROOMS.length - 1;
+  if (g.over) return;   // she fell in the same step as the last creature: the run is lost, the part is not cleared
   if (!p.cleared) {
     if (p.waves.length && g.foes.length <= 1 && (p.waveT -= dt) <= 0) wave(g);   // one or nobody left: the next wave
     if (g.foes.length || p.waves.length) return;
@@ -1187,7 +1188,7 @@ function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the
 export const solid = (f) => f.hp > 0 && f.born <= 0 && !f.air && !(f.daze > 0) && !(f.stun > 0) && !(f.ice > 0) && !(f.stuck > 0) && !f.shove;   // one that can be bumped into: out, on the ground, on its feet
 function touch(g) {
   const m = g.me;
-  const f = g.foes.find((o) => solid(o) && o.act !== 'go' && hyp(o.x - m.x, o.y - m.y) < o.r + m.r - RULES.touch);   // a dash has its own blow
+  const f = g.foes.find((o) => solid(o) && !(o.groggy > 0) && o.act !== 'go' && hyp(o.x - m.x, o.y - m.y) < o.r + m.r - RULES.touch);   // a dash has its own blow
   if (!f || !hurtMe(g, 'touch')) return;   // still safe after a blow: she runs through, so as not to be stuck
   const d = hyp(m.x - f.x, m.y - f.y);
   m.knock = { ux: d > 0.01 ? (m.x - f.x) / d : -m.dx, uy: d > 0.01 ? (m.y - f.y) / d : -m.dy, left: RULES.knock };
@@ -1507,12 +1508,13 @@ const free = (g, o, r) => { out(g, o, r); out(g, o, r); return o; };   // a poin
 function creature(g, f, dt) {
   const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind], part = g.part.i + 1;
   f.flash = Math.max(0, f.flash - dt);
+  if (f.groggy > 0) f.groggy -= dt;
   if (f.born > 0) { f.born -= dt; if (f.kind === 'turtle') f.a = Math.atan2(m.y - f.y, m.x - f.x); return; }   // it comes out facing her
   if (f.regrow > 0 && (f.regrow -= dt) <= 0) { f.regrow = 0; f.guard = 1; }
-  if (f.stun > 0) { f.stun -= dt; return; }
-  if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
+  if (f.stun > 0) { if ((f.stun -= dt) <= 0) f.groggy = RULES.groggy; return; }
+  if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; f.groggy = RULES.groggy; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
-  if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
+  if (f.ice > 0) { if ((f.ice -= dt) <= 0) { f.warm = 1.2; f.groggy = RULES.groggy; } return; }
   if (f.halt > 0) { f.halt -= dt; return; }   // it has just been bumped into
   f.wait -= dt;
   const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || inFrame(g, f.x)), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
@@ -1704,10 +1706,10 @@ export function step(g, dx, dy, dt) {
   diver(g, dx, dy, dt);
   powers(g, dt);
   shoves(g, dt);
-  for (const f of g.foes) if (f.hp > 0) creature(g, f, dt);
+  if (!g.next) for (const f of g.foes) if (f.hp > 0) creature(g, f, dt);   // the hall ahead stands still, its marks too, until she has entered (its traps are not of her part yet)
   missiles(g, dt);
   for (const f of g.foes) if (f.act !== 'go') {
-    for (const o of g.foes) if (o.id > f.id && o.act !== 'go') {
+    for (const o of g.foes) if (o.id > f.id && o.act !== 'go' && f.born <= 0 && o.born <= 0) {   // a mark on the ground is not a body yet
       const ex = o.x - f.x, ey = o.y - f.y, e = hyp(ex, ey) || 0.01, w = f.r + o.r;
       if (e < w) { const p = (w - e) / 2; f.x -= (ex / e) * p; f.y -= (ey / e) * p; o.x += (ex / e) * p; o.y += (ey / e) * p; }
     }

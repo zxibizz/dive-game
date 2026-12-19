@@ -124,3 +124,41 @@ test('the boss halls: the creatures are there from the start, in one wave', () =
     assert.ok(g.foes.every((f) => f.x > 0 && f.x < W && f.born > 0));
   }
 });
+function atFork(seed, at) {   // part `at` cleared, the prize taken, the hero just past the gate line: the next part is built, she has not entered
+  const g = create(seed, at, null, { act: 'push' }); choose(g, 0); g.part.waves = []; g.foes = []; step(g, 0, 0, dt);
+  g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt);
+  while (g.pick) choose(g, 0);
+  g.me.x = g.fork[0].x; g.me.y = g.part.top - 0.05; g.me.safe = 0; step(g, 0, 0, dt); g.events.length = 0;
+  return g;
+}
+test('the boss hall ahead waits for her: in the passage its creatures, their marks and its traps do nothing; they come out after she enters', () => {
+  for (const at of [3, 8]) for (let seed = 1; seed <= 10; seed++) {
+    const g = atFork(seed, at), hp = g.me.hp, where = `part ${at + 1}, seed ${seed}`;
+    assert.ok(g.next && g.foes.length > 0, where);
+    const was = g.foes.map((f) => [f.x, f.y, f.born]), ev = run(g, 5);
+    assert.deepEqual(g.foes.map((f) => [f.x, f.y, f.born]), was, where);
+    assert.ok(g.foes.every((f) => f.born === f.bornMax) && g.me.hp === hp && !ev.some((e) => e.k === 'trapwarn' || e.k === 'shoot' || e.k === 'wind'), where);
+    g.me.y = g.part.top - 1.1; step(g, 0, 0, dt); assert.equal(g.next, null, where);
+    run(g, 1); assert.ok(g.foes.every((f) => f.born <= 0), where);
+  }
+});
+test('she falls in the same step as the last creature: the run is lost, with no hearts, no prize and no boss beaten', () => {
+  const { g, f } = lone('clam', 14, 0, { hp: 0 });
+  g.part.kind = 'boss'; g.me.hp = 1; g.zones.push({ x: g.me.x, y: g.me.y, r: 1, t: 0, full: 0.01, by: 'clam' });
+  const ev = run(g, dt);
+  assert.equal(g.over, 'lost'); assert.equal(g.me.hp, 0); assert.equal(g.part.cleared, false); assert.equal(g.prize, null);
+  assert.deepEqual(g.log.bossHp, []); assert.ok(!ev.some((e) => e.k === 'clear' || e.k === 'heal' || e.k === 'prize'));
+});
+test('a creature that comes round under her feet does not take a heart for the first 0.4 s', () => {
+  for (const state of ['stun', 'ice', 'daze']) {
+    const { g } = lone('clam', 8.6, 0, { [state]: 0.1 });
+    assert.equal(touches(run(g, 0.1 + RULES.groggy - 2 * dt)), 0, state);
+    assert.equal(touches(run(g, 4 * dt)), 1, state);
+  }
+});
+test('a mark on the ground pushes nobody and is pushed by nobody', () => {
+  const { g, f } = lone('clam', 14, 0, { born: 5 });
+  g.foes.push({ ...f, id: ++g.id, born: 0, x: 14.2 });
+  run(g, 0.2); assert.deepEqual(g.foes.map((o) => o.x), [14, 14.2]);
+});
+
