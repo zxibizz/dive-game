@@ -107,6 +107,7 @@ const SOUND = {
 // ---------- screen ----------
 let c = null, box = { x: 0, k: 1, w: 1, h: 1, top: 0, bot: 0 };
 const quality = new Quality();
+let g = null;   // the run; declared before resize(), which the shell calls at once
 function resize() {
   c = makeCanvas(document.body, c, { quality: quality.value, maxDpr: 3 });
   const k = Math.min(view.w / VIEW, view.h / 16);   // VIEW units across the screen; the camera follows her sideways, and on a wide screen the field stands in the middle
@@ -149,7 +150,7 @@ function push() {
 }
 
 // ---------- the game ----------
-let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0, counted = false;
+let giveBlink = false, checking = false, mode = 'home', hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0, counted = false;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
 const btn = $('act'); btn.setAttribute('aria-label', t('act.aria'));   // the push button: hidden on every other screen, the battle shows it again

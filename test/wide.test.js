@@ -91,3 +91,9 @@ test('the bots, plain, kite and the rest, play 100 seeds without a hang or a NaN
     assert.ok(g.me.x >= 0 && g.me.x <= W, `${who} seed ${s}: x ${g.me.x}`);
   }
 });
+
+test('client.js declares the run before the shell calls resize()', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../public/client.js', import.meta.url), 'utf8'), at = src.search(/^let g = null/m);
+  assert.ok(at > 0 && at < src.indexOf('initShell({ resize })'));
+});
