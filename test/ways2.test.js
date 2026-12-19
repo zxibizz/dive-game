@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOWS, POWER, RULES, KINDS, LINKS, READY, SLOTS, create, step, choose, offer, hit, act, play, linked } from '../public/sim.js';
+Object.assign(POWER, { exec: [0.35, 0.45], rush: [5, 8], flyEvery: [5, 4], flyCap: [3, 5], wolf: [4, 6], bomb: [6, 10], bombR: [1.5, 1.9], bombEvery: [6, 4], gins: [1, 2], twinLife: [3, 5], stormEvery: [4, 3], stormJump: [2, 3], zap: 2.5, stormFreeze: 1, iceBoom: 5, trailBoom: 1.5, bloodDmg: [0.15, 0.22], bloodMul: [2.5, 3.5], bloodKill: [0.2, 0.3], bloodPush: [3, 2], echoEvery: [3, 2], echoVol: [0.6, 1], twinDmg: 0.7, hunt: [3, 2], houndMul: 2, kennel: 2, kennelBite: 0.8, bareRun: 1, heart: 1, secondHearts: 2, omen: 1.5, look: 2 });   // the numbers of the checks below: the mechanics at these numbers; the balance of 0.5 moved them (see tools/bots.mjs)
 
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(own, foes = [], kit = { act: 'push' }) {   // an open field, the hero at (5, 0), creatures that sit still

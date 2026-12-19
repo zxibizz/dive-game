@@ -1,9 +1,11 @@
 // talis / vows: the plain crossbow with the push, cards `focus` and `any`, the same seeds with and without each talisman (price: the mean parts must not drop, and not rise more than 1.0 per price) or each vow (must drop); meta: a campaign of runs with the meta, how many it takes to open everything.
 // hurts: hearts each attack took, by part (a play-focus bot with the push): node tools/bots.mjs [runs] hurts   (the keys: crab leap ray clam trail ram stomp rocks cracks, and the bubble)
 // How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways|hurts] [row]   (ways: a row for every way with the plain bow and two parts, with the push; links: the same for every pair of a link and a line of the best single way beside it)
-import { BOWS, LINKS, PARTS, POWER, READY, TALIS, VOWS, fits, play } from '../public/sim.js';
+import { BOWS, LINKS, PARTS, POWER, READY, ROOMS, RULES, TALIS, VOWS, fits, play } from '../public/sim.js';
 import { fresh, kitOf, settle, pickOpen, wear, pickBow, vow, deal, DEED_IDS, BOW_IDS, TALIS_IDS } from '../public/meta.js';
 const n = Number(process.argv[2]) || 20, what = process.argv[3] || 'players', only = process.argv[4];   // only: one row of `bows`, like shuttle+push
+if (process.env.RUL) Object.assign(RULES, JSON.parse(process.env.RUL));   // RUL='{"hurt":1.2}'
+if (process.env.HP) ROOMS.forEach((r, i) => { r.hp *= Number(process.env.HP.split(',')[i] || process.env.HP.split(',')[0]); });   // HP='1.1' (all) or a list per part
 if (process.env.POW) Object.assign(POWER, JSON.parse(process.env.POW));   // for tuning: POW='{"stride":1.5}'
 const mid = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0);
 function row(name, who, cards, kit = {}, at = 0, quiet = false) {
@@ -15,7 +17,18 @@ function row(name, who, cards, kit = {}, at = 0, quiet = false) {
   return parts;
 }
 if (what === 'bows') for (const act of ['', 'push']) for (const bow of ['', ...Object.keys(BOWS)]) { const name = `${bow || 'plain'}${act ? '+' + act : ''}`; if (!only || only === name) row(name, 'play', 'focus', { bow, act }); }
-else if (what === 'players') for (const [who, cards] of [['stand', 'focus'], ['circle', 'focus'], ['circle', 'any'], ['flee', 'focus'], ['play', 'none'], ['play', 'any'], ['play', 'focus']]) row(`${who} ${cards}`, who, cards);
+else if (what === 'players') {   // the first run, the plain crossbow with the push; then the same with six prices of talismans (SIX: omen.hunt look spring bold heart)
+  for (const [who, cards] of [['stand', 'focus'], ['circle', 'focus'], ['circle', 'any'], ['flee', 'focus'], ['play', 'none'], ['play', 'any'], ['play', 'focus']]) row(`${who} ${cards}`, who, cards, { bow: '', act: 'push' });
+  for (const cards of ['any', 'focus']) row(`play ${cards} +six`, 'play', cards, { bow: '', act: 'push', talis: ['omen.hunt', 'look', 'spring', 'bold', 'heart'] });
+}
+else if (what === 'tune') {   // a short table for tuning: the first run (focus, any), six talismans, stride, every way with the plain bow
+  const push = { bow: '', act: 'push' }, six = { ...push, talis: ['omen.hunt', 'look', 'spring', 'bold', 'heart'] }, v = {};
+  v.focus = row('focus', 'play', 'focus', push); v.any = row('any', 'play', 'any', push); v.six = row('focus +six', 'play', 'focus', six);
+  v.stride = row('focus stride', 'play', 'focus', { bow: 'stride', act: 'push' });
+  for (const w of READY) v[w] = row(`way ${w}`, 'play', w, push);
+  const m = READY.reduce((a, w) => a + v[w], 0) / READY.length;
+  console.log(`any-focus ${(v.any - v.focus).toFixed(2)}  stride-focus ${(v.stride - v.focus).toFixed(2)}  six-focus ${(v.six - v.focus).toFixed(2)}  ways mean ${m.toFixed(2)} min ${Math.min(...READY.map((w) => v[w] - m)).toFixed(2)}`);
+}
 else if (what === 'hurts') {
   const r = Array.from({ length: n }, (_, i) => play('play', 'focus', i + 1, 1200, { bow: '', act: 'push' })), keys = ['crab', 'leap', 'ray', 'clam', 'trail', 'ram', 'stomp', 'rocks', 'cracks', 'bubble'];
   console.log('part'.padEnd(6), 'runs'.padEnd(6), keys.map((k) => k.padStart(7)).join(''), '  (hearts per run that came to the part)');

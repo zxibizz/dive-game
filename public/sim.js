@@ -80,32 +80,33 @@ export const partsFor = (bow = '', act = '') => PARTS.filter((id) => fits(id, bo
 export const LINKS = { houndmark: ['hunt', 'pack'], twice: ['trap', 'echo'], wrath: ['blood', 'storm'], trophy: ['hunt', 'blood'], kennel: ['pack', 'echo'], scorch: ['storm', 'trap'] };
 export const POWER = {   // two numbers are for the first and the second step
   markMul: 1.5, markLen: 5,                                 // a marked creature takes this much more from everything
-  hunt: [3, 2], exec: [0.35, 0.45], execBack: 0.5, rush: [5, 8], rushDist: 2, actMark: [5, 7], bumpKill: 0.5, near: 3,   // hunt: bolts in a row to mark; the share of health that is executed; the charge an execution gives back; the first bolt after a run; marks of the act; the reach of a volley without bolts
-  flyEvery: [5, 4], flyLife: 6, flyCap: [3, 5], flyDmg: 1.0, flyBite: 0.6, flySpeed: 9, flyOrbit: 1.2,   // pack: a firefly every n-th bolt
-  wolf: [4, 6], wolfDmg: 2.8, wolfBite: 0.55, wolfSpeed: 8,
+  hunt: [5, 2], exec: [0.3, 0.65], execBack: 0.5, rush: [5, 12], rushDist: 2, actMark: [5, 7], bumpKill: 0.5, near: 3,   // hunt: bolts in a row to mark; the share of health that is executed; the charge an execution gives back; the first bolt after a run; marks of the act; the reach of a volley without bolts
+  flyEvery: [7, 3], flyLife: 6, flyCap: [3, 6], flyDmg: 1.0, flyBite: 0.6, flySpeed: 9, flyOrbit: 1.2,   // pack: a firefly every n-th bolt
+  wolf: [4, 8], wolfDmg: 2.8, wolfBite: 0.55, wolfSpeed: 8,
   runFlies: [2, 3], runFlyDmg: 1.2, runFlyR: 3, runCharge: 0.04, actFlies: [3, 5], actFlyLife: 5, actWolf: 4,
-  bombEvery: [6, 4], bomb: [6, 10], bombR: [1.5, 1.9], fuse: 0.9, pullR: 3.2, pull: 4.2,   // trap: a bomb under every n-th bolt; damage, blast radius, fuse; the pull of the peak
-  gins: [1, 2], ginHold: [1.5, 2], ginDmg: 4, ginR: 0.75, ginLife: 12, ginMax: 4, ginBoom: 8, ginBoomR: 1.6,
+  bombEvery: [8, 3], bomb: [6, 15], bombR: [1.5, 2.2], fuse: 0.9, pullR: 3.2, pull: 4.2,   // trap: a bomb under every n-th bolt; damage, blast radius, fuse; the pull of the peak
+  gins: [1, 3], ginHold: [1.5, 2], ginDmg: 4, ginR: 0.75, ginLife: 12, ginMax: 4, ginBoom: 8, ginBoomR: 1.6,
   runBomb: [3.5, 2.5], runNear: 3.2, frags: 4, frag: 2, shoveBoom: [6, 9], shoveBoomR: 1.6, shoveHold: 1.5,
   // echo: a bolt in n is doubled (and tripled at the peak); the volley comes again after a second at this share; a double of her stands where she set off; the ring strikes again
-  echoEvery: [3, 2], echoFan: 0.14, echoVol: [0.6, 1], echoGap: 1, echoNear: 0.6, twinLife: [3, 5], twinDmg: 0.7, twinEvery: 0.35, twinStill: 0.4, twinCap: 2, echoAct: [0.6, 1], echoActGap: 0.6, echoWide: 1.5,
+  echoEvery: [5, 2], echoFan: 0.14, echoVol: [0.8, 1.2], echoGap: 1, echoNear: 0.6, twinLife: [3, 7], twinDmg: 1, twinEvery: 0.35, twinStill: 0.4, twinCap: 2, echoAct: [0.6, 1], echoActGap: 0.6, echoWide: 1.5,
   // blood: more damage for each heart lost; the second charge of the volley (what it costs, what it does); a finishing touch on the run; the push
-  bloodDmg: [0.15, 0.22], bloodTempo: 1.5, bloodLow: 2, bloodMul: [2.5, 3.5], bloodKills: 2, bloodKill: [0.2, 0.3], bloodTouch: 0.9, bloodPush: [3, 2], pushWin: 1.5,
+  bloodDmg: [0.4, 0.6], bloodTempo: 1.5, bloodLow: 2, bloodMul: [4, 6], bloodKills: 2, bloodKill: [0.25, 0.45], bloodTouch: 0.9, bloodPush: [2, 2], pushWin: 1.5,
   // storm: lightning on every n-th bolt (to how many), the chill of a volley, the fire behind her, the lightning of the push
-  stormEvery: [4, 3], stormJump: [2, 3], stormR: 3.5, zap: 2.5, stormFreeze: 1, chillNeed: [4, 2], iceBoomR: 1.6, iceBoom: 5, trailStep: 0.6, trailR: 0.5, trailBoomR: 1.1, trailBoom: 1.5, actZap: 4, actFreeze: 1.5,
+  stormEvery: [6, 2], stormJump: [3, 4], stormR: 3.5, zap: 3.2, stormFreeze: 1.3, chillNeed: [4, 2], iceBoomR: 1.6, iceBoom: 7, trailStep: 0.6, trailR: 0.5, trailBoomR: 1.1, trailBoom: 2.2, actZap: 4, actFreeze: 1.5,
   // the links
-  houndMul: 2, houndMark: 3, twiceGap: 0.4, wrath: 8, trophy: 5, kennel: 2, kennelBite: 0.8, scorchLife: 2, scorchR: 1.1,
+  houndMul: 2.5, houndMark: 3, twiceGap: 0.4, wrath: 8, trophy: 5, kennel: 3, kennelBite: 1.2, scorchLife: 2, scorchR: 1.1,
   // the limits: copies, bombs and the like never run away
   boltCap: 70, bombCap: 14, petCap: 20, laterCap: 60, puffCap: 60, rayCap: 3,
   jump: 0.9, jumpR: 2.4, iceMore: 1.6, ice: 1.8, puff: 0.45, puffLife: 1.8, burn: 4,
   // the second parts: brace — the share a run past a full charge adds; double — the share of each of the two volleys, the pause; weight — the reach and the throw; eye — from how far, how much more; shard — how many, how far they look, their damage; crank — the speed of the charge; sole — seconds of safety, the pause
   braceMul: 0.6, doubleMul: 0.65, doubleGap: 0.35, weightR: 1.7, weightDist: 2, gripNeed: 1, soleLen: 0.4, soleGap: 2.5, eyeR: 4.5, eyeMul: 1.5, shardN: 2, shardR: 4, shardDmg: 2.2, crankMul: 1.5,
   // talismans: omen (the weight of its way's cards), knot (the weight of a card that makes a link), look (rerolls), heart (hearts), second (hearts after it); vows: fast (the wind-up left), crowd (more at once), tough (health), dry (the share of a heal)
-  omen: 1.5, knotMul: 2, look: 2, heart: 1, secondHearts: 2, secondSafe: 2, fastMul: 0.8, crowd: 1, toughMul: 1.3, dryMul: 0.5,
+  omen: 3, knotMul: 2, look: 3, heart: 4, secondHearts: 5, secondSafe: 2, fastMul: 0.8, crowd: 1, toughMul: 1.3, dryMul: 0.5,
   shuttle: 1.3,                                      // shuttle: the share of the volley's damage a bolt does, on each way
   needle: 1.15, needleLen: 12,                       // needle: the share of the summed damage; how far it flies
   snare: 1.5, snareLife: 6, snareArm: 0.5, snareLen: 1.5, snareBack: 1, snareWide: 0.5,   // snare: the share of the summed damage to each on the ray; seconds; seconds to arm; how far the ray goes past its mark and behind her; how much wider than a creature it is
   shot: 3.8, shotR: 2.6, shotFan: 0.9,            // shot: damage of a bolt (times the volley's); how far a bolt flies; the fan's width in radians
+  bareRun: 0.07,                                        // the speed of the charge for the bows without a volley (stride, spool)
   stride: 1.7, strideEvery: 0.33,                  // stride: damage and pace of a shot on the run
   spoolStep: 0.3, spoolMax: 8, spoolMin: 0.2, spoolDmg: 2.8,     // spool: the pace grows by this much with each shot, up to `spoolMax` shots; the shortest wait
   push: 3.2, pushDist: 3, pushTime: 0.3, pushDmg: 3, pushBump: 9, pushStun: 1, pushTurn: 12, actNeed: 2,   // push: ring, the way a creature is thrown, seconds of the throw, damage of the ring, of the blow, the stun, the damage of a turned pop; full charges for the act
@@ -1063,7 +1064,7 @@ function diver(g, dx, dy, dt) {
     const was = m.charge, way = hyp(m.x - x, m.y - y);   // rubbing against a wall charges nothing
     const live = g.foes.filter((f) => f.born <= 0 && !f.sleep);   // creatures that sleep, or none at all, charge nothing
     m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
-    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0) * (g.part2 === 'crank' ? POWER.crankMul : 1));
+    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0) * (g.part2 === 'crank' ? POWER.crankMul : 1) * (g.bow && !BOWS[g.bow].volley ? POWER.bareRun : 1));   // a bow without a volley turns every full charge into the act: its charge is slower
     if (m.charge >= 1 && m.close && has(g, 'volley', 'blood')) m.over = Math.min(1, m.over + way / RULES.chargeRun);   // blood: a second charge on top of the full one
     if (was >= 1 && m.close && g.part2 === 'brace' && hasVolley(g.bow)) m.brace = Math.min(1, m.brace + way / RULES.chargeRun);   // brace: a run past a full charge keeps adding
     onRun(g, 'go', way);

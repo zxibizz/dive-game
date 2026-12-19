@@ -218,7 +218,7 @@ test('omen: the card of its way is in the first deal, then it comes half as ofte
   assert.ok(count(['omen.blood']) > count([]) * 1.1, 'blood comes more often');
 });
 test('look: two more rerolls', () => {
-  assert.equal(create(1, 0, null, { talis: ['look'] }).rerolls, RULES.rerolls + 2); assert.equal(create(1).rerolls, RULES.rerolls);
+  assert.equal(create(1, 0, null, { talis: ['look'] }).rerolls, RULES.rerolls + POWER.look); assert.equal(create(1).rerolls, RULES.rerolls);
 });
 test('spring: a full charge at the start of every part; a part without a volley — the act ready', () => {
   assert.equal(create(1, 0, null, { talis: ['spring'], act: 'push' }).me.charge, 1);
@@ -237,7 +237,7 @@ test('grit: a blow taken gives a full charge', () => {
 });
 test('heart: one more heart, the screen reads g.max', () => {
   const g = create(1, 0, null, { talis: ['heart'] });
-  assert.equal(g.max, RULES.hearts + 1); assert.equal(g.me.hp, g.max);
+  assert.equal(g.max, RULES.hearts + POWER.heart); assert.equal(g.me.hp, g.max);
   g.pick = [{ id: 'breath' }]; g.me.hp = g.max - 1; choose(g, 0); assert.equal(g.me.hp, g.max);
   assert.equal(create(1).max, RULES.hearts);
 });
@@ -364,7 +364,7 @@ test('every vow and all of them, and the most talismans that fit: a run without 
   assert.ok(finite(g)); assert.equal(g.vows.size, VOWS.length);
 });
 test('without talismans and vows the run is what it was', () => {
-  const was = [['', 'focus', 2, 'lost', 153.417, 6, 9, 38], ['shuttle', 'any', 4, 'lost', 98.150, 5, 10, 29], ['needle', 'hunt,pack', 3, 'lost', 49.483, 3, 6, 18]];
+  const was = [['', 'focus', 2, 'lost', 136.1, 6, 5, 43], ['shuttle', 'any', 4, 'lost', 124.883, 5, 10, 37], ['needle', 'hunt,pack', 3, 'won', 190.983, 9, 9, 86]];
   for (const [bow, cards, seed, over, t, room, hits, kills] of was) for (const extra of [{}, { talis: [], vows: [] }]) {
     const g = play('play', cards, seed, 1200, { bow, act: 'push', ...extra });
     assert.deepEqual([g.over, g.t.toFixed(3), g.room, g.hits, g.kills], [over, t.toFixed(3), room, hits, kills]);
