@@ -373,16 +373,16 @@ test('cracks: she can leave a strip from its middle, in the first fan and the se
   };
   assert.ok(canLeave(mk, 'cracks', REACT, 1.05));
 });
-test('call: at 66 % and 33 % of the health two mushrooms grow, never more than four others, not twice for one share; the push does not touch the boss', () => {
+test('call: at 66 % and 33 % of the health a mushroom and three bugs grow in the last hall, never more than four others, not twice for one share; the push does not touch the boss', () => {
   const g = boss2({ hp: 330, max: 500 }); const ev = run(g, 0.05);
-  assert.ok(first(ev, 'mstart', (e) => e.move === 'call') && first(ev, 'call')); assert.equal(g.foes.filter((f) => f.kind === 'crab').length, 2);
-  for (const c of g.foes.filter((f) => f.kind === 'crab')) assert.ok(c.born > 0.9, 'they grow');
+  assert.ok(first(ev, 'mstart', (e) => e.move === 'call') && first(ev, 'call')); assert.equal(g.foes.filter((f) => f.kind === 'crab').length, 1); assert.equal(g.foes.filter((f) => f.kind === 'bug').length, 3);
+  for (const c of g.foes.filter((f) => f.kind !== 'boss')) assert.ok(c.born > 0.9, 'they grow');
   assert.equal(g.foes[0].calls, 1);
   const again = boss2({ hp: 330, max: 500, calls: 1 }); run(again, 0.1); assert.equal(again.foes.filter((f) => f.kind === 'crab').length, 0, 'not twice for 66 %');
-  const second = boss2({ hp: 160, max: 500, calls: 1 }); run(second, 0.1); assert.equal(second.foes.filter((f) => f.kind === 'crab').length, 2, 'the second call at 33 %'); assert.equal(second.foes[0].calls, 2);
+  const second = boss2({ hp: 160, max: 500, calls: 1 }); run(second, 0.1); assert.equal(second.foes.filter((f) => f.kind !== 'boss').length, 4, 'the second call at 33 %'); assert.equal(second.foes[0].calls, 2);
   const none = boss2({ hp: 100, max: 500, calls: 2 }); run(none, 0.1); assert.equal(none.foes.filter((f) => f.kind === 'crab').length, 0, 'only two calls');
   const capped = (others) => { const h = boss2({ hp: 330, max: 500 }); for (let i = 0; i < others; i++) h.foes.push({ ...h.foes[0], id: ++h.id, kind: 'clam', r: 0.55, wait: 99, act: '', move: '', form: undefined }); run(h, 0.05); return h.foes.filter((f) => f.kind !== 'boss').length; };
-  assert.deepEqual([0, 2, 3, 4, 5].map(capped), [2, 4, 4, 4, 5]);
+  assert.deepEqual([0, 2, 3, 4, 5].map(capped), [4, 4, 4, 4, 5]);
   const p = boss2({ act: 'wind', move: 'call', t: 0.5, full: 0.9, wait: 99 }, { act: 'push' }, -2); assert.ok(act(p)); run(p, 0.02); assert.ok(p.foes[0].act === 'wind' && p.foes[0].move === 'call');
   assert.ok(first(run(arena({ vows: ['fast'] }, [['boss', 5, -8, { wait: 0, form: 2, hp: 330, max: 500 }]], 9), 0.05), 'mstart', (e) => e.move === 'call').t >= 0.45);
 });

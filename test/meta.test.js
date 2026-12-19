@@ -370,7 +370,7 @@ test('every vow and all of them, and the most talismans that fit: a run without 
   assert.ok(finite(g)); assert.equal(g.vows.size, VOWS.length);
 });
 test('without talismans and vows the run is what it was', () => {
-  const was = [['', 'focus', 2, 'lost', 262.683, 8, 8, 73], ['shuttle', 'any', 4, 'lost', 183.867, 8, 7, 66], ['needle', 'hunt,pack', 6, 'won', 213.733, 9, 5, 85]];
+  const was = [['', 'focus', 2, 'lost', 342.683, 9, 8, 91], ['shuttle', 'any', 4, 'lost', 208.217, 7, 10, 73], ['needle', 'hunt,pack', 3, 'won', 190.667, 9, 8, 94]];
   for (const [bow, cards, seed, over, t, room, hits, kills] of was) for (const extra of [{}, { talis: [], vows: [] }]) {
     const g = play('play', cards, seed, 1200, { bow, act: 'push', ...extra });
     assert.deepEqual([g.over, g.t.toFixed(3), g.room, g.hits, g.kills], [over, t.toFixed(3), room, hits, kills]);

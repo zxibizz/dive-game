@@ -1,4 +1,4 @@
-// The run without a screen: ten parts of one unbroken descent, three kinds of creatures, a boss in the middle and at the end.
+// The run without a screen: ten parts of one unbroken descent, seven kinds of creatures, a boss in the middle and at the end.
 // The hero shoots the nearest creature while standing; a run while creatures are out charges a volley that stopping lets go; to touch a creature costs a heart.
 // Builds are made of ways (Hades-like): six ways, four places (the shot, the volley, the run, the act); a card sits in one place and
 // changes it: hunt marks and executes, pack calls the fireflies and the wolf, trap lays bombs and gins, echo repeats, blood pays hearts for strength, storm strikes, freezes and burns.
@@ -47,20 +47,25 @@ export const KINDS = {
   crab: { hp: 10, r: 0.5, speed: 2 },
   ray: { hp: 8, r: 0.48, speed: 1.6 },
   clam: { hp: 12, r: 0.55, speed: 0 },
+  hog: { hp: 8, r: 0.45, speed: 2 },
+  bug: { hp: 3, r: 0.3, speed: 3.4 },
+  turtle: { hp: 18, r: 0.65, speed: 1.1 },
+  owl: { hp: 9, r: 0.45, speed: 2.2 },
   boss: { hp: 110, r: 1.05, speed: 1.1 },
 };
-const C = 'crab', R = 'ray', L = 'clam';
+const C = 'crab', R = 'ray', L = 'clam', H = 'hog', T = 'turtle', O = 'owl', B = (n) => Array(n).fill('bug');   // B(n): a pack of bugs
 export const ROOMS = [   // the waves of a part: one of the `sets` is taken by the seed; hp multiplies the creatures' health; threats — how many may attack at once. A boss hall has one wave, there from the start
-  { hp: 1.6, threats: 2, sets: [[[C, C], [C, C]], [[C, C], [C, C, C]]] },
-  { hp: 2, threats: 2, sets: [[[C, C], [R, C], [L, C]], [[C, C, C], [R, L], [C, C]]] },
-  { hp: 2.4, threats: 2, sets: [[[C, C], [C, C, R], [C, C, R]], [[C, R], [C, C, C], [L, C, C]]] },
-  { hp: 2.7, threats: 3, sets: [[[C, C, C], [L, C, R], [R, C, C]], [[R, C], [C, C, L, C], [R, R, C]]] },
+  // each wave has one that presses and, mostly, one that shoots; no more than two hogs and flowers in a wave
+  { hp: 1.6, threats: 2, sets: [[[C, C], [C, H]], [[C, C], [C, C, H]]] },
+  { hp: 2, threats: 2, sets: [[[C, C], [...B(4), H], [R, C]], [[C, C, H], B(4), [C, L]]] },
+  { hp: 2.4, threats: 2, sets: [[[...B(4), R], [C, C, H], [C, R, L]], [[C, R], [...B(4), H], [L, C, C]]] },
+  { hp: 2.7, threats: 3, sets: [[[T, C, C], [L, C, R], [...B(4), H]], [[R, C, H], [T, H, C], [R, ...B(4)]]] },
   { hp: 1.6, threats: 2, sets: [[['boss']]] },
-  { hp: 3.42, threats: 3, sets: [[[C, C, C], [C, C, R, L], [C, R, R, C]], [[R, R, C], [C, C, C, L], [C, C, R, L]]] },
-  { hp: 3.68, threats: 3, sets: [[[R, C, C], [R, R, L], [C, C, R, L]], [[C, C, C, C], [L, L, C], [R, R, C, C]]] },
-  { hp: 3.96, threats: 3, sets: [[[C, C, L, R], [C, C, R, R], [C, C, L, R, C]], [[C, C, C, R], [R, R, L, L], [C, C, C, R, R]]] },
-  { hp: 3.96, threats: 3, sets: [[[C, C, C, C, R], [C, C, L, L, R], [C, C, C, C, L]], [[C, C, C, R, R], [C, C, C, C, L], [C, C, R, R, L]]] },
-  { hp: 8.06, threats: 3, sets: [[['boss', C, C, L]]] },
+  { hp: 3.08, threats: 3, sets: [[[T, C, O], [...B(4), R], [C, R, H, L]], [[R, R, H], [C, C, C, O], [T, ...B(4)]]] },
+  { hp: 3.24, threats: 3, sets: [[[R, C, O], [T, H, H], [R, ...B(4)]], [[C, T, H, O], [L, L, C], [R, ...B(4)]]] },
+  { hp: 3.48, threats: 3, sets: [[[C, C, L, R], [T, T, H], [O, ...B(4)]], [[C, T, H, H], [R, ...B(4)], [C, C, C, O, L]]] },
+  { hp: 3.48, threats: 3, sets: [[[C, C, T, R, O], [...B(4), H], [C, C, T, L, R]], [[R, R, T, H], [C, C, C, C, O], [T, ...B(4)]]] },
+  { hp: 7.8, threats: 3, sets: [[['boss', C, C, L]]] },
 ];
 
 // ---------- the ways: six directions, four places; a card sits in a place and changes the shot, the volley, the run or the act ----------
@@ -92,6 +97,7 @@ export const POWER = {   // two numbers are for the first and the second step
   bombEvery: [8, 3], bomb: [6, 15], bombR: [1.5, 2.2], fuse: 0.9, pullR: 3.2, pull: 4.2,   // trap: a bomb under every n-th bolt; damage, blast radius, fuse; the pull of the peak
   gins: [1, 3], ginHold: [1.5, 2], ginDmg: 4, ginR: 0.75, ginLife: 12, ginMax: 4, ginBoom: 8, ginBoomR: 1.6,
   runBomb: [3.5, 2.5], runNear: 3.2, frags: 4, frag: 2, shoveBoom: [6, 9], shoveBoomR: 1.6, shoveHold: 1.5,
+  shotBack: 4,   // a shot turned by the push wounds a creature this much, times the health of the part
   // echo: a bolt in n is doubled (and tripled at the peak); the volley comes again after a second at this share; a double of her stands where she set off; the ring strikes again
   echoEvery: [5, 2], echoFan: 0.14, echoVol: [0.8, 1.2], echoGap: 1, echoNear: 0.6, twinLife: [3, 7], twinDmg: 1, twinEvery: 0.35, twinStill: 0.4, twinCap: 2, echoAct: [0.6, 1], echoActGap: 0.6, echoWide: 1.5,
   // blood: more damage for each heart lost; the second charge of the volley (what it costs, what it does); a finishing touch on the run; the push
@@ -101,7 +107,7 @@ export const POWER = {   // two numbers are for the first and the second step
   // the links
   houndMul: 2.5, houndMark: 3, twiceGap: 0.4, wrath: 8, trophy: 5, kennel: 3, kennelBite: 1.2, scorchLife: 2, scorchR: 1.1,
   // the limits: copies, bombs and the like never run away
-  boltCap: 70, bombCap: 14, petCap: 20, laterCap: 60, puffCap: 60, rayCap: 3,
+  boltCap: 70, shotCap: 40, bombCap: 14, petCap: 20, laterCap: 60, puffCap: 60, rayCap: 3,
   jump: 0.9, jumpR: 2.4, iceMore: 1.6, ice: 1.8, puff: 0.45, puffLife: 1.8, burn: 4,
   // the second parts: brace — the share a run past a full charge adds; double — the share of each of the two volleys, the pause; weight — the reach and the throw; eye — from how far, how much more; shard — how many, how far they look, their damage; crank — the speed of the charge; sole — seconds of safety, the pause
   braceMul: 0.6, doubleMul: 0.65, doubleGap: 0.35, weightR: 1.7, weightDist: 2, gripNeed: 1, soleLen: 0.4, soleGap: 2.5, eyeR: 4.5, eyeMul: 1.5, shardN: 2, shardR: 4, shardDmg: 2.2, crankMul: 1.5,
@@ -288,7 +294,7 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
     talis: new Set(Array.isArray(kit.talis) ? kit.talis.filter((x) => x in TALIS) : []), vows: new Set(Array.isArray(kit.vows) ? kit.vows.filter((x) => VOWS.includes(x)) : []), log: { shoved: 0, dares: 0, streak: 0, best: 0, bossHp: [], maxStep: 0, maxWays: 0, links: [], hurts: {}, hurtAt: {} }, secondUsed: false, secondAt: -9, max: RULES.hearts,
     me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0, knock: null },
-    foes: [], bolts: [], zones: [], cracks: [], bubble: null,
+    foes: [], bolts: [], shots: [], zones: [], cracks: [], bubble: null,
     puffs: [], puffT: 0, pets: [], twins: [], echoRays: [], push: null, how: '', bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
     bow: BOWS[kit.bow] ? kit.bow : '', part2: PARTS.includes(kit.part2) ? kit.part2 : '', owe: false, soleAt: -9, by: null, act: ACTS.includes(kit.act) ? kit.act : '', actReady: false, actFill: 0, actN: 0, snare: null,
   };
@@ -331,12 +337,13 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
 }
 const waveOf = (p) => ({ n: p.n, of: p.of });
 function plate(g, p, made) {   // one of a wave is plated: from part 6, and in a dangerous part from part 3
-  const A = MOVES.armor, plated = made.filter((f) => f.kind !== 'boss');
+  const A = MOVES.armor, plated = made.filter((f) => f.kind !== 'boss' && f.kind !== 'bug');
   if (plated.length && (p.i + 1 >= A.from || (p.sign && p.sign.k === 'danger' && p.i + 1 >= A.dangerFrom))) { const f = plated[Math.floor(g.rnd() * plated.length)]; f.armor = f.armorMax = A.share * f.hp; }
 }
 function spawn(g, p, kind, grp) {   // a creature with no place yet: stand, appear or call put it somewhere
   const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: K.r, x: 0, y: 0, born: 0.8, bornMax: 0.8, halt: 0, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '' };
   if (kind === 'boss') f.form = p.i === ROOMS.length - 1 ? 2 : 1;
+  if (kind === 'turtle') Object.assign(f, { guard: 1, regrow: 0, a: Math.PI / 2 });
   g.foes.push(f);
   return f;
 }
@@ -353,7 +360,7 @@ function stand(g, p, f) {   // the boss hall: the creatures stand far from the e
   return Object.assign(f, at);
 }
 function appear(g, p, f, shown, near) {   // a place for a creature of a wave: on ground the entrance gets to, neither at her nor too far; `shown` — on the screen; a flower stands farther off
-  const m = g.me, n = p.mesh || (p.mesh = mesh(p, 0.9)), far = f.kind === 'clam', from = near || (far ? RULES.waveNear + 2.5 : RULES.waveNear);
+  const m = g.me, n = p.mesh || (p.mesh = mesh(p, 0.9)), far = f.kind === 'clam' || f.kind === 'hog' || f.kind === 'owl', from = near || (far ? RULES.waveNear + 2.5 : RULES.waveNear);
   const free = (x, y) => x >= 1 && x <= W - 1 && y >= p.top + 1.2 && y <= p.bottom - 1 && n.reach[n.at(x, y)];
   let best = -Infinity, at = null;
   for (let i = 0; i < 60; i++) {
@@ -375,7 +382,7 @@ function appear(g, p, f, shown, near) {   // a place for a creature of a wave: o
   return Object.assign(f, at || { x: W / 2, y: p.top + 3 });
 }
 function wave(g) {   // the next wave shows its marks on the ground
-  const p = g.part, kinds = p.waves.shift();
+  const p = g.part, kinds = p.waves.shift().map((k) => (k === 'owl' && g.foes.some((o) => o.kind === 'owl') ? 'crab' : k));   // one owl at a time
   p.n++;
   const made = kinds.map((kind, i) => {
     const f = appear(g, p, spawn(g, p, kind, p.n), i < Math.ceil(kinds.length / 2));
@@ -430,7 +437,7 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
   const p = g.next;
   g.part = p; g.next = null; p.back.sealed = true; g.room = p.i; g.clean = true;
   g.parts = g.parts.filter((o) => o.i >= p.i - 1);
-  g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.later = []; g.snare = null; g.twins = []; g.echoRays = [];
+  g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.shots = []; g.later = []; g.snare = null; g.twins = []; g.echoRays = [];
   Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0, over: 0, knock: null });
   g.wave = waveOf(p);
   springUp(g);
@@ -442,7 +449,7 @@ function progress(g, dt) {
   if (!p.cleared) {
     if (p.waves.length && g.foes.length <= 1 && (p.waveT -= dt) <= 0) wave(g);   // one or nobody left: the next wave
     if (g.foes.length || p.waves.length) return;
-    p.cleared = true; g.zones = []; g.cracks = []; g.bubble = null; g.events.push({ k: 'clear' });
+    p.cleared = true; g.shots = []; g.zones = []; g.cracks = []; g.bubble = null; g.events.push({ k: 'clear' });
     const L = g.log;
     if (p.kind === 'boss') L.bossHp.push(g.me.hp);
     L.best = Math.max(L.best, L.streak = g.clean ? L.streak + 1 : 0);
@@ -511,11 +518,13 @@ function give(g) {   // the hero pays a heart (never the last one)
 }
 export function hit(g, f, dmg, how) {
   if (f.born > 0 || f.hp <= 0) return;
+  if ((how === 'shot' || how === 'volley') && f.kind === 'turtle' && blocked(g, f, how)) return true;   // true: it bounced off the shield, nothing comes of the hit
   const open = f.stuck > 0 || f.daze > 0;
   if (f.kind === 'boss') dmg *= open ? 1.6 : 0.6;   // the shell: strike while it is stuck in the wall
   else if (f.daze > 0) dmg *= MOVES.open;   // open: after a leap, a stomp, a blow on the wall
   if (f.ice > 0) dmg *= POWER.iceMore;
   if (f.mark > 0) dmg *= POWER.markMul;   // a mark: everything hurts more
+  if (f.move === 'ward' && (f.sap += dmg) >= MOVES.owl.sap) { calm(g, f); f.wait = MOVES.rest.owl / 2; }   // enough pain breaks the owl's ward
   if (f.armor > 0) {   // the armour takes it first: a plain bolt at half, the rest in full; what is left over goes on to the health
     const k = how === 'shot' ? MOVES.armor.shot : 1, take = Math.min(f.armor, dmg * k);
     f.armor -= take; f.flash = 0.12; dmg -= take / k;
@@ -576,7 +585,7 @@ export const awake = (g) => g.foes.some((f) => f.born <= 0);   // a creature is 
 export function targets(g) {
   const m = g.me;
   return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
-    .sort((a, b) => hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);
+    .sort((a, b) => guards(a, m.x, m.y) - guards(b, m.x, m.y) || hyp(a.x - m.x, a.y - m.y) - a.r - hyp(b.x - m.x, b.y - m.y) + b.r);   // a turtle behind its shield comes last
 }
 const bloodDmg = (g) => { const c = g.own.shot; return c && c.way === 'blood' ? 1 + lv(POWER.bloodDmg, c.step) * Math.max(0, g.max - g.me.hp) : 1; };   // blood in the shot: more from each lost heart
 const tempo = (g) => { const c = g.own.shot; return c && c.way === 'blood' && c.step >= 3 && g.me.hp <= POWER.bloodLow ? POWER.bloodTempo : 1; };   // and at the peak a faster hand when low
@@ -934,7 +943,7 @@ function released(g, full) {   // the volley is let go; without a volley (stride
   m.brace = 0;
   if (full && g.part2 === 'weight') weight(g);
   if (full && g.part2 === 'double' && hasVolley(g.bow)) { vol.mul = (vol.mul || 1) * POWER.doubleMul; later(g, POWER.doubleGap, () => replay(g, vol, 1)); }   // two volleys of 65%: the second is a copy
-  if (full && g.bow && !BOWS[g.bow].volley) for (const f of near(g, m.x, m.y, POWER.near)) onVolleyHit(g, f, vol);
+  if (full && g.bow && !BOWS[g.bow].volley) for (const f of near(g, m.x, m.y, POWER.near)) { if (f.kind === 'turtle' && f.guard > 0) breakGuard(g, f); onVolleyHit(g, f, vol); }   // without a volley the full charge breaks a shield near her
 }
 function weight(g) {   // the counterweight: those close are thrown off a little (not the boss), whatever they were doing
   const m = g.me, R = POWER.weightR;
@@ -972,6 +981,7 @@ export function act(g) {   // the screen calls it; true when it went off
     thrown.push(f);
   }
   for (const z of g.zones) if (!z.rev && !z.solid && hyp(z.x - m.x, z.y - m.y) < R + z.r) { z.rev = true; g.events.push({ k: 'reverse', x: z.x, y: z.y, r: z.r }); }   // what the creatures threw turns on them
+  for (const q of g.shots) if (!q.rev && hyp(q.x - m.x, q.y - m.y) < R + q.r) { q.rev = true; q.a += Math.PI; q.go = 0; g.events.push({ k: 'reverse', x: q.x, y: q.y, r: q.r }); }   // and what they shot flies back
   onAct(g, thrown, struck);
   return true;
 }
@@ -1005,7 +1015,7 @@ function sprung(g, s, dt) {   // true when the ray is gone
     .sort((a, b) => hyp(a.x - s.ax, a.y - s.ay) - hyp(b.x - s.ax, b.y - s.ay));
   if (!on.length) return false;
   g.events.push({ k: 'trip', x: on[0].x, y: on[0].y, ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, copy: !!s.copy });
-  for (const f of on) { g.by = s; hit(g, f, s.dmg, 'volley'); g.by = null; onVolleyHit(g, f, s.vol); }
+  for (const f of on) { g.by = s; const off = hit(g, f, s.dmg, 'volley'); g.by = null; if (!off) onVolleyHit(g, f, s.vol); }
   return true;
 }
 function fan(g, t, n, k = 1, o = {}) {   // the shot: the whole volley at once, in a fan, close in
@@ -1052,7 +1062,7 @@ function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the
   b.x += b.vx / l * step; b.y += b.vy / l * step; b.go += step;
   for (const f of g.foes) if (f.hp > 0 && f.born <= 0 && !b.seen.has(f.id) && segDist(f.x, f.y, x, y, b.x, b.y) < f.r + 0.12) {
     b.seen.add(f.id);
-    g.by = b; hit(g, f, b.dmg, b.how); g.by = null; onVolleyHit(g, f, b.vol);
+    g.by = b; const off = hit(g, f, b.dmg, b.how); g.by = null; if (!off) onVolleyHit(g, f, b.vol);
   }
   if (b.back) { if (b.t > b.life) b.done = true; return; }
   const stop = b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y) || b.go >= b.range - 1e-9;
@@ -1159,7 +1169,7 @@ function ahead(g, t) {
 // ---------- the creatures: act is '' (moving), 'wind' (the attack is being shown), 'go' (it is on) ----------
 export function busy(g) {   // threats now: a creature in a move, a circle (the circles, the strips of one attack are one threat; a move of a creature is it alone), the bubble
   const mine = new Set(), sets = new Set();
-  for (const f of g.foes) if (f.act === 'wind' || f.act === 'go' || f.move) mine.add(f.id);
+  for (const f of g.foes) if (f.kind !== 'bug' && f.move !== 'ward' && (f.act === 'wind' || f.act === 'go' || f.move)) mine.add(f.id);   // neither a bug nor a ward is a threat of the part
   for (const z of g.zones) sets.add(mine.has(z.own) ? z.own : z.set === undefined ? z : z.set);
   for (const c of g.cracks) sets.add(mine.has(c.own) ? c.own : c.set);
   const alone = [...sets].filter((x) => !mine.has(x)).length;
@@ -1193,7 +1203,7 @@ function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the
 }
 export const SECTOR = { r: 2.1, half: 0.75 };   // the crab's claw
 export const MOVES = {   // the new attacks, one number each so that the balance can turn them; `from`: the part (counted from one) they come in
-  floor: 0.45, open: 1.5, club: 1.35, rest: { crab: 0.9, ray: 2.1, clam: 2.7 },   // rest: the pause after an attack                                                                  // no new wind-up is shorter (with `fast` too); what an open creature takes more
+  floor: 0.45, open: 1.5, club: 1.35, rest: { crab: 0.9, ray: 2.1, clam: 2.7, hog: 2, bug: 0.8, turtle: 1.4, owl: 4, orb: 2.6 },   // rest: the pause after an attack                                                                  // no new wind-up is shorter (with `fast` too); what an open creature takes more
   leap: { from: 3, near: 2.6, far: 5, chance: 0.4, wind: 0.8, aim: 0.45, r: 1.2, fly: 0.35, open: 0.9 },   // the mushroom: a try once an approach; the place is fixed `aim` seconds ahead of her at the start
   rush: { from: 4, daze: 1.0 }, again: { from: 6, wind: 0.5, aim: 0.5 },                      // the boar: a dash into a wall or a rock stuns it; from `again.from` a dash that met nothing is made once more
   trail: { from: 3, n: 3, step: 0.25, gap: 1.9, wind: 0.85, r: 1.15, aim: 0.7 },             // the flower: every other time three circles in a line to her, on her and behind her
@@ -1202,13 +1212,22 @@ export const MOVES = {   // the new attacks, one number each so that the balance
   rocks: { half: 0.5, n: 4, gap: 1.6, step: 2.0, r: 1.15, wind: 0.95, aim: 0.9 },             // the first boss below `half` health: a row across her way with a gap between two circles
   chain: { winds: [0.9, 0.6, 0.6], rest: 0.25, stuck: 2.4 },                                  // the second boss: three rams in a row
   cracks: { n: 3, step: 0.5, half: 0.5, wind: 1.0, again: 0.55, aim: 0.5, min: 3 },           // three strips in a fan; below half a second fan in the gaps `again` seconds after the first strikes
-  call: { at: [0.66, 0.33], n: 2, cap: 4, wind: 0.9, grow: 0.5 },                             // the second boss calls mushrooms at these shares of health; no more than `cap` others
+  call: { at: [0.66, 0.33], n: 2, bugs: 3, cap: 4, wind: 0.9, grow: 0.5 },                             // the second boss calls mushrooms at these shares of health (in the last hall one mushroom and `bugs` bugs); no more than `cap` others
+  // the hog: stands `keep` from her and backs off nearer than `near`; aims `aim` seconds, the line stops `lock` seconds before the needle; from `fanFrom` three needles; `lead` — how far ahead of her run it aims
+  hog: { keep: [5, 6.5], near: 4, aim: 0.75, lock: 0.25, lead: 0.3, fanFrom: 6, fan: 0.26, v: 8, r: 0.16, far: 12 },
+  // the bug: weaves to her; nearer than `near` sits and leaps `hop` in a straight line; no more than `cap` of them at once
+  bug: { near: 2.2, ring: 1.7, sit: 0.45, hop: 1.8, fly: 0.3, cap: 2, weave: 2, beat: 4 },
+  // the turtle: the shield covers `half` each way of f.a and turns `turn` rad/s; `bolts` of a volley break it; dazed `daze`, whole again in `regrow`
+  turtle: { half: Math.PI / 3, turn: 1.6, bolts: 6, daze: 1.8, regrow: 6, near: 2, stop: 1.4, wind: 0.75 },
+  // the owl: keeps `keep` off behind the others; a ward gives an ally armour (`share` of its health), `cap` warded at once; `sap` damage during the wind-up breaks it; alone it lobs orbs
+  owl: { keep: 6, wind: 0.9, share: 0.35, cap: 2, sap: 2, orb: { v: 4, r: 0.3, far: 16 } },
 };
-export const inSector = (f, o) => {
+export const BASH = { r: 2, half: 0.7 };   // the turtle's blow
+export const inSector = (f, o, S = SECTOR) => {
   const d = hyp(o.x - f.x, o.y - f.y);
-  if (d > SECTOR.r + o.r * 0.5) return false;
+  if (d > S.r + o.r * 0.5) return false;
   const a = Math.atan2(o.y - f.y, o.x - f.x) - f.a;
-  return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < SECTOR.half;
+  return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < S.half;
 };
 export function dashEnd(g, f, len, stop = true) {   // where a dash along f.a ends: the wall, a rock (unless `stop` is off) or the length
   const c = Math.cos(f.a), s = Math.sin(f.a), r = f.r;
@@ -1228,11 +1247,155 @@ const rayLen = (g, x, y, a) => {   // from a point along an angle to the wall
   if (s > 0.001) d = Math.min(d, (g.hi - y) / s); else if (s < -0.001) d = Math.min(d, (g.lo - y) / s);
   return Number.isFinite(d) ? Math.max(0, d) : 0;
 };
+const turnTo = (a, b, most) => a + clamp(Math.atan2(Math.sin(b - a), Math.cos(b - a)), -most, most);
+// the turtle's shield is between it and the point
+export const guards = (f, x, y) => f.kind === 'turtle' && f.guard > 0 && !(f.daze > 0) && Math.abs(turnTo(0, Math.atan2(y - f.y, x - f.x) - f.a, Math.PI)) < MOVES.turtle.half;
+function breakGuard(g, f) {   // the shield is in pieces: the turtle is open for a while, the shield grows back later
+  f.guard = 0; f.regrow = MOVES.turtle.regrow;
+  g.events.push({ k: 'guardbreak', id: f.id, x: f.x, y: f.y });
+  calm(g, f); daze(g, f, MOVES.turtle.daze, 'guard');
+}
+function blocked(g, f, how) {   // a bolt (or the snare's ray) comes at the shield: true when it bounces off
+  const b = g.by, a = b && b.vx !== undefined ? { x: f.x - b.vx, y: f.y - b.vy } : b ? { x: b.ax, y: b.ay } : g.me;
+  if (!guards(f, a.x, a.y)) return false;
+  if (how === 'volley') {   // the bolts of a volley wear the shield; the needle and the ray are the whole volley at once
+    const n = b && b.vol && (g.bow === 'needle' || g.bow === 'snare') ? b.vol.sum : 1;
+    if ((f.guard -= n / MOVES.turtle.bolts) <= 1e-9) { breakGuard(g, f); return false; }
+  }
+  g.events.push({ k: 'block', id: f.id, x: f.x + Math.cos(f.a) * f.r, y: f.y + Math.sin(f.a) * f.r });
+  return true;
+}
+
+// ---------- what the creatures shoot ----------
+function loose(g, f, kind, a, S) {
+  if (g.shots.length >= POWER.shotCap) return;
+  const q = { id: ++g.id, kind, x: f.x + Math.cos(a) * f.r, y: f.y + Math.sin(a) * f.r, a, v: S.v, r: S.r, far: S.far, go: 0, rev: false };
+  g.shots.push(q);
+  g.events.push({ k: 'shoot', id: q.id, kind, x: q.x, y: q.y, a });
+}
+function missiles(g, dt) {   // a rock, a wall or her body stops a shot; a turned one wounds the creatures
+  const m = g.me;
+  for (const q of g.shots) {
+    const x = q.x, y = q.y, l = Math.min(q.v * dt, q.far - q.go);
+    q.x += Math.cos(q.a) * l; q.y += Math.sin(q.a) * l; q.go += l;
+    const f = q.rev && g.foes.find((o) => o.hp > 0 && o.born <= 0 && segDist(o.x, o.y, x, y, q.x, q.y) < o.r + q.r);
+    let why = '';
+    if (f) { why = 'hit'; hit(g, f, POWER.shotBack * g.part.hp, 'push'); }
+    else if (!q.rev && segDist(m.x, m.y, x, y, q.x, q.y) < q.r + m.r * 0.8) { why = 'hit'; hurtMe(g, q.kind); }
+    else if (!clear(g, x, y, q.x, q.y, q.r * 0.5) || q.x < 0 || q.x > W || q.y < g.lo || q.y > g.hi) why = 'rock';
+    else if (q.go >= q.far - 1e-9) why = 'far';
+    if (why) { q.done = true; g.events.push({ k: 'shotend', x: q.x, y: q.y, kind: q.kind, why }); }
+  }
+  g.shots = g.shots.filter((q) => !q.done);
+}
+function station(g, f, dt, lo, hi, near) {   // where a creature that keeps off wants to be: lo..hi from her with her in sight; it stays put from `near` on; it does not back into a wall
+  const m = g.me, d = hyp(f.x - m.x, f.y - m.y);
+  if (d >= near && d <= hi && clear(g, f.x, f.y, m.x, m.y, 0.2)) { f.spot = null; return; }
+  if (!f.spot || (f.spot.t -= dt) <= 0) {
+    const base = Math.atan2(f.y - m.y, f.x - m.x);
+    let best = -Infinity, at = null;
+    for (let i = 0; i < 16; i++) {
+      const a = base + i / 16 * TAU, q = { x: f.x + Math.cos(a) * 1.6, y: f.y + Math.sin(a) * 1.6 };
+      out(g, q, f.r);
+      const dq = hyp(q.x - m.x, q.y - m.y);
+      const v = -Math.abs(clamp(dq, lo, hi) - dq) * 2 + (clear(g, q.x, q.y, m.x, m.y, 0.2) ? 1.5 : 0) + Math.min(q.x, W - q.x, 2.5) * 0.5 + (inFrame(g, q.x) ? 0.5 : 0) - (d > 1.5 && segDist(m.x, m.y, f.x, f.y, q.x, q.y) < 1.5 ? 3 : 0);
+      if (v > best) { best = v; at = q; }
+    }
+    f.spot = { x: at.x, y: at.y, t: 0.35 };
+  }
+  if (hyp(f.spot.x - f.x, f.spot.y - f.y) > 0.15) walk(g, f, f.spot.x, f.spot.y, dt);
+}
+const wardable = (o) => o.hp > 0 && o.born <= 0 && !(o.armor > 0) && o.kind !== 'bug' && o.kind !== 'boss' && o.kind !== 'owl';
+function newFoe(g, f, dt, c) {   // the hog, the bug, the turtle, the owl
+  const m = g.me, { d, part, ready, inView, wind, start, end } = c;
+  if (f.kind === 'hog') {
+    const H = MOVES.hog;
+    if (f.act === 'wind') {
+      if (f.t > H.lock) { const to = ahead(g, H.lead); f.a = Math.atan2(to.y - f.y, to.x - f.x); }
+      f.aimLen = dashEnd(g, { x: f.x, y: f.y, r: H.r, a: f.a }, H.far);
+      if (f.t > 0) return;
+      f.act = ''; f.move = ''; f.wait = MOVES.rest.hog + g.rnd();
+      if (inView) for (const da of f.fan === 3 ? [-H.fan, 0, H.fan] : [0]) loose(g, f, 'needle', f.a + da, H);   // nothing is shot from off the screen
+      end('aim');
+      return;
+    }
+    if (ready && d <= RULES.reach && clear(g, f.x, f.y, m.x, m.y, H.r)) {
+      f.fan = part >= H.fanFrom ? 3 : 1; f.a = Math.atan2(m.y - f.y, m.x - f.x); f.aimLen = dashEnd(g, { x: f.x, y: f.y, r: H.r, a: f.a }, H.far);
+      wind(H.aim, 'aim'); start('aim');
+      return;
+    }
+    station(g, f, dt, H.keep[0], H.keep[1], H.near);
+  } else if (f.kind === 'bug') {
+    const B = MOVES.bug;
+    if (f.act === 'wind') {
+      if (f.t > 0) return;
+      f.act = 'go'; f.air = true; f.t = f.full = B.fly; f.left = dashEnd(g, f, B.hop); f.bit = false;
+      return;
+    }
+    if (f.act === 'go') {
+      const s = Math.min(f.left, B.hop / B.fly * dt);
+      f.x += Math.cos(f.a) * s; f.y += Math.sin(f.a) * s; f.left -= s; f.t -= dt;
+      if (!f.bit && hyp(f.x - m.x, f.y - m.y) < f.r + m.r && hurtMe(g, 'hop')) f.bit = true;
+      if (f.t > 0) return;
+      f.act = ''; f.move = ''; f.air = false; f.wait = MOVES.rest.bug + g.rnd() * 0.6; if (f.bit) f.halt = RULES.halt; end('hop');
+      return;
+    }
+    const leaping = g.foes.filter((o) => o.kind === 'bug' && o.act).length;   // bugs are no threat of the part: they have a limit of their own
+    if (f.wait <= 0 && inView && leaping < B.cap && d < B.near && clear(g, f.x, f.y, m.x, m.y)) { f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(B.sit, 'hop'); start('hop'); return; }
+    if (d < B.near) {   // it waits for its leap round her, not in her
+      const a = Math.atan2(f.y - m.y, f.x - m.x) + 0.6 * f.turn;
+      walk(g, f, m.x + Math.cos(a) * B.ring, m.y + Math.sin(a) * B.ring, dt);
+    } else {
+      const a = Math.atan2(m.y - f.y, m.x - f.x), o = Math.sin(g.t * B.beat + f.id * 2.4) * Math.min(B.weave, d * 0.4);
+      walk(g, f, m.x - Math.sin(a) * o, m.y + Math.cos(a) * o, dt);
+    }
+  } else if (f.kind === 'turtle') {
+    const T = MOVES.turtle;
+    if (f.act === 'wind') {   // the blow goes where the shield looked when it began
+      if (f.t > 0) return;
+      g.events.push({ k: 'snap', x: f.x, y: f.y, a: f.a });
+      if (inSector(f, m, BASH)) hurtMe(g, 'bash');
+      f.act = ''; f.move = ''; f.wait = MOVES.rest.turtle; end('bash');
+      return;
+    }
+    f.a = turnTo(f.a, Math.atan2(m.y - f.y, m.x - f.x), T.turn * dt);
+    if (ready && d < T.near && inSector(f, m, BASH)) { wind(T.wind, 'bash'); start('bash'); return; }
+    if (d > T.stop) walk(g, f, m.x, m.y, dt);
+  } else {   // the owl
+    const O = MOVES.owl, allies = g.foes.filter((o) => o !== f && o.hp > 0 && o.kind !== 'owl');
+    if (f.act === 'wind') {
+      if (f.t > 0) return;
+      const move = f.move;
+      f.act = ''; f.move = ''; f.wait = MOVES.rest[move === 'orb' ? 'orb' : 'owl'];
+      if (move === 'orb') { if (inView) loose(g, f, 'orb', Math.atan2(m.y - f.y, m.x - f.x), O.orb); }
+      else {
+        const o = g.foes.find((q) => q.id === f.to);
+        if (o && wardable(o)) { o.armor = o.armorMax = O.share * o.max; o.warded = f.id; g.events.push({ k: 'ward', id: f.id, to: o.id, x: o.x, y: o.y }); }
+      }
+      end(move);
+      return;
+    }
+    if (f.wait <= 0 && inView) {
+      if (!allies.length) { if (ready && d <= RULES.reach && clear(g, f.x, f.y, m.x, m.y, O.orb.r)) { wind(O.wind, 'orb'); start('orb'); return; } }
+      else if (g.foes.filter((o) => o.warded === f.id && o.armor > 0).length < O.cap) {
+        const o = allies.filter((q) => wardable(q) && inFrame(g, q.x)).sort((a, b) => b.max - a.max)[0];
+        if (o) { f.to = o.id; f.sap = 0; wind(O.wind, 'ward'); start('ward', { to: o.id }); return; }
+      }
+    }
+    if (d < O.keep || !allies.length) station(g, f, dt, O.keep, O.keep + 1.5, O.keep);
+    else {   // behind the nearest of the others, as she sees it
+      const a = allies.reduce((b, o) => (hyp(o.x - f.x, o.y - f.y) < hyp(b.x - f.x, b.y - f.y) ? o : b)), l = hyp(a.x - m.x, a.y - m.y) || 1, far = Math.max(O.keep + 0.3, l + 1.4);
+      const q = free(g, { x: m.x + (a.x - m.x) / l * far, y: m.y + (a.y - m.y) / l * far }, f.r);
+      if (hyp(q.x - f.x, q.y - f.y) > 0.3) walk(g, f, q.x, q.y, dt);
+    }
+  }
+}
 const free = (g, o, r) => { out(g, o, r); out(g, o, r); return o; };   // a point off the rocks and the walls
 function creature(g, f, dt) {
   const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind], part = g.part.i + 1;
   f.flash = Math.max(0, f.flash - dt);
-  if (f.born > 0) { f.born -= dt; return; }
+  if (f.born > 0) { f.born -= dt; if (f.kind === 'turtle') f.a = Math.atan2(m.y - f.y, m.x - f.x); return; }   // it comes out facing her
+  if (f.regrow > 0 && (f.regrow -= dt) <= 0) { f.regrow = 0; f.guard = 1; }
   if (f.stun > 0) { f.stun -= dt; return; }
   if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
@@ -1308,7 +1471,8 @@ function creature(g, f, dt) {
       }
       for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = MOVES.rest.clam + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x });
     }
-  } else boss(g, f, dt, { d, part, ready, inView, fast, wind, start, end });
+  } else if (f.kind === 'boss') boss(g, f, dt, { d, part, ready, inView, fast, wind, start, end });
+  else newFoe(g, f, dt, { d, part, ready, inView, wind, start, end });
 }
 function trail(g, f) {   // the circles of the flower's trail that are due; the last one ends the move
   while (f.cast.length && f.t >= f.cast[0].at) {
@@ -1403,11 +1567,11 @@ function rocks(g, f, wind) {   // a row of circles across her way, with a gap be
   });
 }
 function call(g, f, wind, start) {   // the mushrooms are called: they grow near it, no more than `cap` others
-  const C = MOVES.call, m = g.me, others = g.foes.filter((o) => o !== f && o.hp > 0 && o.kind !== 'boss').length, n = Math.min(C.n, C.cap - others), ids = [];
+  const C = MOVES.call, m = g.me, others = g.foes.filter((o) => o !== f && o.hp > 0 && o.kind !== 'boss').length, last = g.part.i === ROOMS.length - 1, kinds = (last ? ['crab', ...Array(C.bugs).fill('bug')] : Array(C.n).fill('crab')).slice(0, Math.max(0, C.cap - others)), ids = [];
   wind(C.wind, 'call');
   const base = Math.atan2(m.y - f.y, m.x - f.x);
-  for (let i = 0; i < n; i++) {
-    const c = spawn(g, g.part, 'crab', f.grp), a = base + (i ? -1 : 1) * 1.6;
+  for (let i = 0; i < kinds.length; i++) {
+    const c = spawn(g, g.part, kinds[i], f.grp), a = base + (i ? -1 : 1) * (1.6 + Math.max(0, i - 1) * 0.3);
     c.x = f.x + Math.cos(a) * 2.4; c.y = f.y + Math.sin(a) * 2.4; free(g, c, c.r);
     c.born = c.bornMax = f.full + C.grow; c.wait = 0.7 + g.rnd() * 0.7; ids.push(c.id);
   }
@@ -1428,6 +1592,7 @@ export function step(g, dx, dy, dt) {
   powers(g, dt);
   shoves(g, dt);
   for (const f of g.foes) if (f.hp > 0) creature(g, f, dt);
+  missiles(g, dt);
   for (const f of g.foes) if (f.act !== 'go') {
     for (const o of g.foes) if (o.id > f.id && o.act !== 'go') {
       const ex = o.x - f.x, ey = o.y - f.y, e = hyp(ex, ey) || 0.01, w = f.r + o.r;
@@ -1457,8 +1622,8 @@ export function step(g, dx, dy, dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.go += RULES.bolt * dt;
     const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && segDist(o.x, o.y, x, y, b.x, b.y) < o.r + 0.12);
     if (f) {
-      g.by = b; hit(g, f, b.dmg, b.how); g.by = null;
-      if (b.how === 'volley') onVolleyHit(g, f, b.vol); else if (b.how === 'shot') onShotHit(g, b, f);
+      g.by = b; const off = hit(g, f, b.dmg, b.how); g.by = null;
+      if (off) { /* the shield took it */ } else if (b.how === 'volley') onVolleyHit(g, f, b.vol); else if (b.how === 'shot') onShotHit(g, b, f);
       b.done = true;
     }
     else if (b.t > 2 || (b.range && b.go >= b.range) || b.x < 0 || b.x > W || b.y < g.lo || b.y > g.hi || !clear(g, x, y, b.x, b.y)) b.done = true;
@@ -1480,6 +1645,9 @@ export function danger(g, x, y) {
     if (f.born > 0) { d += Math.max(0, f.r + o.r + 0.2 - hyp(x - f.x, y - f.y)) * 2; continue; }   // a mark: she is not to stand on it
     if (g.me.safe <= 0.2 && solid(f)) d += Math.max(0, f.r + o.r + 0.4 - hyp(x - f.x, y - f.y)) * 3;   // the body
     if (f.ice > 0.4) continue;
+    if (f.move === 'aim') { for (const da of f.fan === 3 ? [-MOVES.hog.fan, 0, MOVES.hog.fan] : [0]) d += Math.max(0, MOVES.hog.r + o.r + 0.35 - segDist(x, y, f.x, f.y, f.x + Math.cos(f.a + da) * f.aimLen, f.y + Math.sin(f.a + da) * f.aimLen)) * 2.5; continue; }
+    if (f.move === 'hop') { const l = f.act === 'go' ? f.left : MOVES.bug.hop; d += Math.max(0, f.r + o.r + 0.3 - segDist(x, y, f.x, f.y, f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l)) * 3; continue; }
+    if (f.move === 'bash') { if (inSector(f, { ...o, r: 0.8 }, BASH)) d += 3 - hyp(x - f.x, y - f.y) * 0.8; continue; }
     if (f.move === 'leap') { if (f.act) d += Math.max(0, MOVES.leap.r + 0.3 - hyp(x - f.tx, y - f.ty)) * 3; continue; }   // the place she is shown
     if (f.move && f.move !== 'ram' && f.move !== 'chain' && f.move !== 'redash') continue;   // the rest are circles and strips: counted above
     if (f.kind === 'crab' && f.act === 'wind' && inSector(f, { ...o, r: 0.8 })) d += 3 - hyp(x - f.x, y - f.y);
@@ -1488,6 +1656,7 @@ export function danger(g, x, y) {
       d += Math.max(0, w - segDist(x, y, f.x, f.y, f.x + Math.cos(f.a) * l, f.y + Math.sin(f.a) * l)) * 3;
     }
   }
+  for (const q of g.shots) if (!q.rev) { const l = Math.min(q.v * 0.6, q.far - q.go); d += Math.max(0, q.r + o.r + 0.35 - segDist(x, y, q.x, q.y, q.x + Math.cos(q.a) * l, q.y + Math.sin(q.a) * l)) * 3; }
   return d;
 }
 // the bodies a straight run from her to q would go through (none while she is safe; running away from one is free)
@@ -1581,8 +1750,10 @@ export function reflex(g) {
   if (!g.actReady) return;
   const m = g.me, R = POWER.push, n = g.foes.filter((f) => f.born <= 0 && hyp(f.x - m.x, f.y - m.y) < R - 0.3).length;
   const pop = g.zones.some((z) => !z.rev && z.full - z.t < 0.6 && hyp(z.x - m.x, z.y - m.y) < R);
-  if (n >= 2 || (n >= 1 && m.hp <= 2) || pop || g.foes.some((f) => f.kind === 'boss' && hyp(f.x - m.x, f.y - m.y) < 3.2)) act(g);
+  if (n >= 2 || (n >= 1 && m.hp <= 2) || pop || (m.hp <= 3 && g.shots.some((q) => !q.rev && hyp(q.x - m.x, q.y - m.y) < 2)) || g.foes.some((f) => f.kind === 'boss' && hyp(f.x - m.x, f.y - m.y) < 3.2)) act(g);
 }
+// what the bots add for a place q: a side of a turtle that its shield does not cover
+const flank = (g, q) => g.foes.reduce((v, o) => v + (o.kind === 'turtle' && o.born <= 0 && o.guard > 0 && !(o.daze > 0) && hyp(o.x - q.x, o.y - q.y) < 6 && !guards(o, q.x, q.y) ? 1.5 : 0), 0);
 export function bot(name, cards = 'focus', bow = '') {
   let goal = null, react = 0, hold = 0, fld = null, mark = { x: 0, y: 0, t: 0 }, shake = 0, sa = 0;
   const go = (g, key, x, y, stop) => {   // a step along the way to a point; null when it is reached
@@ -1614,7 +1785,7 @@ export function bot(name, cards = 'focus', bow = '') {
     const live = g.foes.filter((o) => o.born <= 0);
     if (!live.length) return [0, 0];
     if (kg && (kg.t -= dt) > 0 && hyp(kg.x - m.x, kg.y - m.y) > 0.3) return [kg.x - m.x, kg.y - m.y];
-    const t = live.reduce((b, o) => (hyp(o.x - m.x, o.y - m.y) - o.r < hyp(b.x - m.x, b.y - m.y) - b.r ? o : b), live[0]);
+    const want = (o) => hyp(o.x - m.x, o.y - m.y) - o.r - (o.kind === 'owl' ? 1.5 : 0) + (guards(o, m.x, m.y) ? 2 : 0), t = live.reduce((b, o) => (want(o) < want(b) ? o : b), live[0]);   // the owl first among equals, a shield last
     let top = null, n = -Infinity;
     for (let i = 0; i < 36; i++) {
       const a = (i / 36) * TAU, l = 1.6 + (i % 3) * 0.9, q = { x: m.x + Math.cos(a) * l, y: m.y + Math.sin(a) * l };
@@ -1627,6 +1798,7 @@ export function bot(name, cards = 'focus', bow = '') {
       const ux = (q.x - m.x) / way, uy = (q.y - m.y) / way, tx = t.x - m.x, ty = t.y - m.y, tl = hyp(tx, ty) || 1;
       let v = -band - danger(g, q.x, q.y) * 2 - through(g, q) * 6 - Math.max(0, 2.4 - near) * 1.5 + (ux * kd[0] + uy * kd[1]) * 0.5 + Math.abs(ux * ty - uy * tx) / tl * 0.6;   // not too near, not too far, on the move and round it
       if (Math.abs(t.x - q.x) <= RULES.reach / 2 + 2 && hyp(t.x - q.x, t.y - q.y) <= RULES.reach && clear(g, q.x, q.y, t.x, t.y)) v += 1.5;   // where the creature is still to be seen and hit
+      v += flank(g, q);
       if (v > n) { n = v; top = { x: q.x, y: q.y, ux, uy }; }
     }
     if (!top) { kg = null; return [0, 0]; }
@@ -1678,7 +1850,7 @@ export function bot(name, cards = 'focus', bow = '') {
       goal = null; hold = bow === 'stride' ? 0 : bow === 'spool' ? 2.2 : 0.5;
       return [0, 0];
     }
-    if (hold > 0 && !g.foes.some((o) => solid(o) && hyp(o.x - m.x, o.y - m.y) < 2.4)) return [0, 0];   // one comes up to her: she does not wait for it
+    if (hold > 0 && !targets(g).every((o) => guards(o, m.x, m.y)) && !g.foes.some((o) => solid(o) && hyp(o.x - m.x, o.y - m.y) < 2.4)) return [0, 0];   // one comes up to her: she does not wait for it
     let top = null, n = -Infinity;
     for (let i = 0; i < 30; i++) {
       const q = { x: m.r + g.rnd() * (W - 2 * m.r), y: clamp(m.y + (g.rnd() - 0.5) * 12, p.top + 1.5, p.bottom - 1.5) };
@@ -1686,7 +1858,8 @@ export function bot(name, cards = 'focus', bow = '') {
       const way = hyp(q.x - m.x, q.y - m.y);
       if (way < 1.2 || way > 6 || !clear(g, m.x, m.y, q.x, q.y, m.r + 0.1)) continue;
       let v = -danger(g, q.x, q.y) * 2 - way * 0.25;
-      for (const o of g.foes) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 4 : 3) - hyp(o.x - q.x, o.y - q.y)) * 1.3;
+      for (const o of g.foes) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 4 : o.kind === 'bug' ? 2 : 3) - hyp(o.x - q.x, o.y - q.y)) * (o.kind === 'bug' ? 0.6 : 1.3);
+      v += flank(g, q) + (g.foes.some((o) => o.kind === 'owl' && o.born <= 0 && hyp(o.x - q.x, o.y - q.y) <= RULES.reach - 0.5 && clear(g, q.x, q.y, o.x, o.y)) ? 0.4 : 0);
       v -= through(g, q) * 6;
       if (g.foes.some((o) => hyp(o.x - q.x, o.y - q.y) <= RULES.reach && clear(g, q.x, q.y, o.x, o.y))) v += 2;
       v += Math.min(1, way / RULES.chargeRun) * 2.5;
