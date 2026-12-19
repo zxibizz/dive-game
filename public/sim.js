@@ -162,14 +162,15 @@ export function offer(g, want) {
   }
   for (let n = 0; n < 3 && swaps() > 1; n++) {   // a card of another place in place of a second swap, if there is one
     const i = cards.findIndex((c) => c.swap), rest = new Set(cards.filter((_, j) => j !== i).map((c) => c.slot));
-    const alt = mix(g, (w ? [w] : []).concat(mix(g, READY)).flatMap((x) => places(g, x).filter((sl) => !rest.has(sl)).map((sl) => card(g, x, sl)))).filter((c) => c && !c.swap)[0];
+    const last = w && cards[i].way === w && !cards.some((c, j) => j !== i && c.way === w);   // a sign's way keeps its last card
+    const alt = mix(g, (w ? [w] : []).concat(mix(g, READY)).filter((x) => !last || x === w).flatMap((x) => places(g, x).filter((sl) => !rest.has(sl)).map((sl) => card(g, x, sl)))).filter((c) => c && !c.swap)[0];
     if (!alt) break;
     cards[i] = alt;
   }
   if (g.me.hp <= 3 && g.rnd() < 0.4 && cards.length >= N) cards.splice(1 + Math.floor(g.rnd() * (N - 1)), 0, { id: 'breath' });
   while (cards.length < N) cards.push({ id: 'breath' });
   cards.length = N;
-  if (g.room < 0 && tl(g, 'ripe')) for (const c of cards) if (c.way && c.step < 2) c.step = 2;   // the ripe: the first cards start at the second step   // the ripe: the first cards start at the second step
+  if (g.room < 0 && tl(g, 'ripe')) for (const c of cards) if (c.way && c.step < 2) c.step = 2;   // the ripe: the first cards start at the second step
   for (const c of cards) if (c.way) linkOf(g, c);
   if (vw(g, 'narrow')) {   // narrow: one of the three is gone, whichever (but not the card of a worn omen in the first deal, unless all three are)
     const keep = (c) => g.room < 0 && c.way && tl(g, 'omen.' + c.way), free = cards.map((c, i) => i).filter((i) => !keep(cards[i]));
