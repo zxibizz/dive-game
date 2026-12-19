@@ -1,6 +1,7 @@
 // The picture of the fight: one unbroken world seen through a camera that follows the hero upwards, drawn from sprites (public/art);
 // the warnings of attacks are drawn last, on top of everything, so that nothing hides them. Only what is in view is drawn.
 import { W, VIEW, RULES, frameLeft, POWER, SECTOR, MOVES, dashEnd, gateRow, targets, has } from './sim.js';
+import * as SIM from './sim.js';   // what only some builds of the rules export
 import { TINT, HOW, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
@@ -20,6 +21,8 @@ const DIM = {   // name: [width, height] in pixels
   mushroom: [287, 253], 'mushroom-wind': [287, 253], boar: [290, 221], 'boar-wind': [290, 221], flower: [264, 236], 'flower-spit': [264, 236],
   golem: [531, 424], 'golem-ram': [531, 424], 'golem-stun': [531, 424],
   'hero-front': [222, 249], 'hero-quarter': [222, 249], 'hero-side': [222, 249], 'hero-backq': [222, 249], 'hero-hurt': [222, 249], 'hero-up': [222, 249], 'hero-upq': [222, 249], 'hero-run': [222, 249],
+  hog: [230, 214], 'hog-wind': [230, 214], turtle: [370, 244], 'turtle-stun': [370, 244], owl: [337, 294], 'owl-wind': [337, 294], bug: [237, 154], 'bug-hop': [237, 154],
+  needle: [174, 72], puff: [187, 192], 'puff-warn': [187, 192], flame: [216, 204], spikes: [261, 255], 'spikes-on': [261, 255],
   firefly: [154, 138], wolf: [244, 168], bomb: [134, 154], boulder: [142, 144], bolt: [204, 81], spit: [174, 83],
   'g-grass': [512, 512], 'g-path': [512, 512], 'g-ruins': [512, 512], 'g-dungeon': [512, 512],
 };
@@ -107,8 +110,8 @@ let KICK = 0;   // the push of the camera (the world shifts a little, then settl
 const kick = (a) => { if (!(CALM && CALM.matches)) KICK = Math.max(KICK, a); };
 const foeOf = (id) => (cur ? cur.foes.find((o) => o.id === id) : null);
 const add = (o) => { if (fx.length < 260) fx.push({ t: 0, ...o }); };
-const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem' };
-const HEIGHT_OF = { crab: 1.5, ray: 1.35, clam: 1.5, boss: 3.1 };
+const SPRITE_OF = { crab: 'mushroom', ray: 'boar', clam: 'flower', boss: 'golem', hog: 'hog', turtle: 'turtle', owl: 'owl', bug: 'bug' };
+const HEIGHT_OF = { crab: 1.5, ray: 1.35, clam: 1.5, boss: 3.1, hog: 1.25, turtle: 1.7, owl: 1.65, bug: 0.8 };
 export function effect(e) {
   if (e.k === 'hit') {
     const gol = cur && cur.foes.some((f) => f.kind === 'boss' && f.x === e.x && f.y === e.y);
@@ -120,7 +123,7 @@ export function effect(e) {
   if (e.k === 'dead') {
     lastDead = { x: e.x, y: e.y, at: performance.now() };
     const boss = e.kind === 'boss';
-    add({ k: 'corpse', n: SPRITE_OF[e.kind], x: e.x, foot: e.y + e.r * 0.7, h: HEIGHT_OF[e.kind], flip: !boss && !!cur && cur.me.x < e.x, life: boss ? 0.6 : 0.4 });
+    if (SPRITE_OF[e.kind]) add({ k: 'corpse', n: SPRITE_OF[e.kind], x: e.x, foot: e.y + e.r * 0.7, h: HEIGHT_OF[e.kind], flip: !boss && !!cur && cur.me.x < e.x, life: boss ? 0.6 : 0.4 });
     if (boss) dots(e.x, e.y, 40, CRUMB[0], CRUMB); else dots(e.x, e.y, 12, C.dust);
     add({ k: 'ring', x: e.x, y: e.y, r: e.r * 2.2, c: '#fff4c8', life: 0.35 });
   }
@@ -155,7 +158,22 @@ export function effect(e) {
   if (e.k === 'ramhit') dots(e.x, e.y, 8, CRUMB[0], CRUMB);
   if (e.k === 'snap') add({ k: 'snap', x: e.x, y: e.y, a: e.a, life: 0.16 });
   if (e.k === 'pop') add({ k: 'ring', x: e.x, y: e.y, r: e.r, c: C.bad, life: 0.28 });
-  if (e.k === 'hurt') { hurtAt = performance.now() / 1000; add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#fff', life: 0.3 }); dots(e.x, e.y, 10, '#fff4c8'); }
+  if (e.k === 'hurt') {
+    hurtAt = performance.now() / 1000; add({ k: 'ring', x: e.x, y: e.y, r: 1.2, c: '#fff', life: 0.3 }); dots(e.x, e.y, 10, '#fff4c8');
+    if (e.by === 'touch') { for (let i = 0; i < 5; i++) dust(e.x + (Math.random() - 0.5) * 1.1, e.y + (Math.random() - 0.3) * 0.6, 0.28); kick(0.12); }   // she ran into a creature
+  }
+  if (e.k === 'shoot') { add({ k: 'spark', x: e.x, y: e.y - SHOT_UP, c: e.kind === 'orb' ? ORB : HOT, r: 0.45, life: 0.14 }); }
+  if (e.k === 'shotend' && e.why === 'rock') { dots(e.x, e.y - SHOT_UP, 7, '#ffe6b0'); dots(e.x, e.y - SHOT_UP, 3, CRUMB[2]); add({ k: 'spark', x: e.x, y: e.y - SHOT_UP, c: '#fff4c8', r: 0.45, life: 0.18 }); }
+  if (e.k === 'shotend' && e.why === 'hit') add({ k: 'ring', x: e.x, y: e.y - SHOT_UP, r: 0.7, c: HOT, life: 0.2 });
+  if (e.k === 'block') { dots(e.x, e.y - 0.5, 5, '', ARMOR_C); add({ k: 'spark', x: e.x, y: e.y - 0.6, c: '#fff4c8', r: 0.6, life: 0.18 }); }
+  if (e.k === 'guardbreak') {   // the shield breaks: stone splinters fly
+    add({ k: 'ring', x: e.x, y: e.y, r: 1.7, c: C.stone, life: 0.35 }); dots(e.x, e.y - 0.5, 14, CRUMB[0], CRUMB); add({ k: 'star', x: e.x, y: e.y - 0.6, r: 1.1, life: 0.25 }); kick(0.1);
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + Math.random() * 0.8, v = 2 + Math.random() * 2.5; add({ k: 'chunk', n: 'rock', x: e.x, y: e.y, z: 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.45, vz: 4 + Math.random() * 3, s: 0.3 + Math.random() * 0.2, a: Math.random() * 6, life: 0.7 }); }
+  }
+  if (e.k === 'ward') { const o = foeOf(e.to); if (o) { add({ k: 'ring', x: o.x, y: o.y, r: o.r * 2.2, c: ORB, life: 0.45 }); add({ k: 'blast', x: o.x, y: o.y - 0.4, r: o.r * 1.6, c: ORB, life: 0.3 }); dots(o.x, o.y - 0.5, 8, '#d8fff8'); } }
+  if (e.k === 'trapgo' && e.kind === 'puff') { dots(e.x, e.y - 0.3, 18, '', SPORE); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; add({ k: 'dust', x: e.x + Math.cos(a) * 0.9, y: e.y + Math.sin(a) * 0.6, vx: Math.cos(a) * 1.6, r: 0.4, life: 0.5 }); } add({ k: 'ring', x: e.x, y: e.y, r: 1.8, c: HOT, life: 0.3 }); kick(0.08); }
+  if (e.k === 'trapgo' && e.kind === 'spikes') { dots(e.x, e.y, 8, '#e4ebf2'); for (let i = 0; i < 4; i++) dust(e.x + (Math.random() - 0.5) * 2, e.y + (Math.random() - 0.5) * 1.6, 0.2); }
+  if (e.k === 'trapgo' && e.kind === 'flame') dots(e.x, e.y, 6, '#ffd45a');
   if (e.k === 'full') add({ k: 'ring', x: e.x, y: e.y, r: 0.9, c: C.gold, life: 0.25 });
   if (e.k === 'stuck') { dots(e.x, e.y, 14, CRUMB[0], CRUMB); kick(0.16); }
   if (e.k === 'mend' && e.move === 'leap') { landing(e, MOVES.leap.r); add({ k: 'wave', x: e.x, y: e.y + 0.25, r: MOVES.leap.r, life: 0.3 }); }   // the mushroom comes down: dust and a short squash
@@ -182,7 +200,6 @@ export function effect(e) {
     add({ k: 'chest', x: e.x, y: e.y, life: 0.45 });
     add({ k: 'ring', x: e.x, y: e.y, r: 2.2, c: C.gold, life: 0.45 }); add({ k: 'blast', x: e.x, y: e.y, r: 1.2, c: C.gold, life: 0.3 }); dots(e.x, e.y, 22, C.gold);
   }
-  if (e.k === 'wake') add({ k: 'bang', ids: e.ids, life: 0.9 });
   if (e.k === 'heal') { add({ k: 'ring', x: cur ? cur.me.x : 0, y: cur ? cur.me.y : 0, r: 1.1, c: '#ff7a5c', life: 0.4 }); add({ k: 'num', x: cur ? cur.me.x : 0, y: cur ? cur.me.y - 1.6 : 0, s: '+' + e.n, big: true, c: '#ff7a5c', life: 0.8 }); }
   if (e.k === 'act' && e.copy) { add({ k: 'push', copy: true, x: e.x, y: e.y, r: e.r, life: 0.42 }); dots(e.x, e.y, 8, ECHO); }   // the echo of the push: thin and violet
   else if (e.k === 'act') {   // the push: a ring spreading to its reach, dust thrown off it
@@ -581,23 +598,36 @@ function drawHero(g, m, dt) {
 // ---------- the creatures ----------
 const ST = new Map();   // per creature: which way it looks, when it spat last
 function foeState(f) { let o = ST.get(f.id); if (!o) ST.set(f.id, o = { flip: false, wait: f.wait, spit: -9, dust: 0 }); return o; }
+function born(g, f, foot, H, flip) {   // the creature is still on its way: who will come and where, a ring that closes on the spot
+  const st = foeState(f); st.born = Math.max(st.born || 0, f.bornMax || 0, f.born);
+  const k = Math.min(1, Math.max(0, 1 - f.born / st.born)), r = f.r, n = SPRITE_OF[f.kind], rise = Math.max(0, (k - 0.75) * 4);
+  g.fillStyle = 'rgba(40,8,4,.45)'; g.beginPath(); g.ellipse(f.x, foot, r * 1.35, r * 0.6, 0, 0, TAU); g.fill();
+  g.strokeStyle = HOT; g.lineWidth = 0.09; const q = 1 + 1.4 * (1 - k); g.beginPath(); g.ellipse(f.x, foot, r * 1.35 * q, r * 0.6 * q, 0, 0, TAU); g.stroke();
+  g.lineWidth = 0.05; g.beginPath(); g.ellipse(f.x, foot, r * 1.35, r * 0.6, 0, 0, TAU); g.stroke();
+  if (ready(n)) spr(g, n, f.x, foot, H, { flip, src: tinted(n, '#2a0d0a'), alpha: (0.3 + 0.4 * k) * (1 - rise) });
+  if (rise > 0) spr(g, n, f.x, foot, H, { flip, grow: 0.6 + 0.4 * rise, alpha: rise });
+}
+function shield(g, f, foot) {   // the turtle's shield: an arc of 120 degrees before it, fading and cracking as it wears
+  const q = f.guard === undefined ? 1 : f.guard;
+  if (q <= 0 || f.daze > 0) return;
+  const a = f.a || 0, R = f.r + 0.5, half = Math.PI / 3, cy = foot - 0.35;
+  g.save(); g.translate(f.x, cy); g.scale(1, 0.8); g.globalAlpha = 0.45 + 0.55 * q; g.lineCap = 'butt';
+  for (const [c, w] of [['#2b261e', 0.34], [q > 0.34 ? '#e8dfc4' : '#d8a878', 0.2]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(0, 0, R, a - half, a + half); g.stroke(); }
+  g.strokeStyle = '#2b261e'; g.lineWidth = 0.06; g.beginPath();
+  const n = q > 0.75 ? 0 : q > 0.45 ? 2 : 4;
+  for (let i = 0; i < n; i++) { const b = a - half + (i + 0.5) * 2 * half / n; g.moveTo(Math.cos(b) * (R - 0.16), Math.sin(b) * (R - 0.16)); g.lineTo(Math.cos(b + 0.09) * R, Math.sin(b + 0.09) * R); g.lineTo(Math.cos(b - 0.02) * (R + 0.16), Math.sin(b - 0.02) * (R + 0.16)); }
+  g.stroke(); g.restore();
+}
 function drawFoe(g, f, dt) {
-  const boss = f.kind === 'boss', st = foeState(f), r = f.r, foot = f.y + r * 0.7, H = HEIGHT_OF[f.kind], m = S.me;
-  const a = f.sleep ? -Math.PI / 2 : f.act ? f.a : Math.atan2(m.y - f.y, m.x - f.x), cs = Math.cos(a);
+  const boss = f.kind === 'boss', st = foeState(f), r = f.r, foot = f.y + r * 0.7, H = HEIGHT_OF[f.kind] || 1.4, m = S.me;
+  if (!SPRITE_OF[f.kind]) { shadow(f.x, foot, r * 1.4, r * 0.5); g.fillStyle = f.born > 0 ? 'rgba(160,50,40,.4)' : '#a0463a'; disc(g, f.x, f.y, r); g.fill(); return; }   // a kind this picture does not know
+  const a = f.act || (f.kind === 'turtle' && f.a !== undefined) ? f.a : Math.atan2(m.y - f.y, m.x - f.x), cs = Math.cos(a);
   if (Math.abs(cs) > 0.2) st.flip = cs < 0;
   if (f.kind === 'clam') { if (f.wait > st.wait + 0.5) st.spit = NOW; st.wait = f.wait; }
-  if (f.born > 0) {   // grows out of the ground
-    const k = Math.min(1, Math.max(0.02, 1 - f.born / 0.8)), e = 1 - (1 - k) * (1 - k);
-    const stir = f.born > 0.8;   // called up: a dark heaving patch of earth, it grows out of it later
-    if (stir) { g.fillStyle = 'rgba(40,24,10,.45)'; g.beginPath(); g.ellipse(f.x, foot, r * 1.25, r * 0.5, 0, 0, TAU); g.fill(); }
-    g.fillStyle = '#6b4a2a'; g.beginPath(); g.ellipse(f.x + (stir ? Math.sin(NOW * 50 + f.id) * 0.05 : 0), foot - (stir ? 0.04 + 0.04 * Math.sin(NOW * 30 + f.id) : 0), r * (0.6 + 0.8 * e), r * (0.2 + 0.25 * e) + (stir ? 0.1 : 0), 0, 0, TAU); g.fill();
-    spr(g, SPRITE_OF[f.kind], f.x, foot, H, { grow: e, flip: !boss && st.flip, alpha: f.sleep ? 0.7 : Math.min(1, k * 3) });
-    if (dt > 0 && f.born > 0.8 && !f.sleep && (st.dust += dt) > 0.12) { st.dust = 0; dust(f.x + (Math.random() - 0.5) * r * 1.6, foot, 0.14 + Math.random() * 0.1); }   // called up: the earth stirs before it grows
-    return;
-  }
+  if (f.born > 0) { born(g, f, foot, H, !boss && f.kind !== 'clam' && st.flip); return; }
   let n = SPRITE_OF[f.kind], tilt = 0, hop = 0, sx = 1, sy = 1, lift = 0;
   const two = boss && f.form === 2, Hs = two ? H * 1.08 : H, kw = f.act === 'wind' ? 1 - f.t / f.full : 0;   // the second boss is drawn a little larger, only the picture
-  const walking = !f.sleep && !f.act && f.kind !== 'clam' && !(boss && f.stuck > 0) && !(f.daze > 0);
+  const walking = !f.act && f.kind !== 'clam' && !(boss && f.stuck > 0) && !(f.daze > 0);
   if (walking) { const ph = NOW * (boss ? 6 : 12) + f.id * 1.7; hop = Math.abs(Math.sin(ph)) * (boss ? 0.06 : 0.1); tilt = Math.sin(ph) * (boss ? 0.03 : 0.07); }
   if (f.kind === 'crab') {
     if (f.act === 'wind') { n = 'mushroom-wind'; hop = Math.sin(NOW * 40) * 0.03; if (f.move === 'leap') { const q = kw * kw; sx = 1 + 0.14 * q; sy = 1 - 0.2 * q; } }   // before a leap it crouches
@@ -607,6 +637,13 @@ function drawFoe(g, f, dt) {
     if (f.act === 'wind') { n = 'boar-wind'; hop = Math.sin(NOW * 40) * 0.03; }
     else if (f.act === 'go') { tilt = (st.flip ? -1 : 1) * 0.2; if (dt > 0 && (st.dust += dt) > 0.05) { st.dust = 0; dust(f.x - Math.cos(f.a) * 0.6, foot - 0.05, 0.2); } }
   } else if (f.kind === 'clam') { if (NOW - st.spit < 0.3) n = 'flower-spit'; }
+  else if (f.kind === 'hog') { if (f.act === 'wind') { n = 'hog-wind'; hop = Math.sin(NOW * 40) * 0.025; } }
+  else if (f.kind === 'turtle') { if (f.daze > 0) n = 'turtle-stun'; else if (f.act === 'wind') { tilt = (st.flip ? 1 : -1) * 0.12; hop = Math.sin(NOW * 36) * 0.025; } }   // before a blow it rears back
+  else if (f.kind === 'owl') { if (f.act === 'wind') { n = 'owl-wind'; hop = 0.12 + Math.sin(NOW * 9) * 0.05; } }
+  else if (f.kind === 'bug') {
+    if (f.act === 'wind') { n = 'bug-hop'; sx = 1.2; sy = 0.72; hop = 0; tilt = 0; }   // it sits down before the leap
+    else if (f.act === 'go') { n = 'bug-hop'; lift = f.air && f.full ? Math.sin(Math.PI * Math.min(1, Math.max(0, f.t / f.full))) * 0.8 : 0.35; hop = lift; }
+  }
   else if (f.daze > 0 || f.stuck > 0) n = 'golem-stun';
   else if (f.act) { n = 'golem-ram'; if (f.act === 'wind' && f.move === 'stomp') { lift = 0.75 * Math.min(1, kw * 1.8); hop = lift; } else if (f.act === 'wind' && f.move === 'call') { hop = 0.25 * Math.sin(Math.PI * kw); } }   // a stomp: up on the wind-up, down on the blow
   if (f.shove) {   // thrown: leans back, flashes, leaves a trail of dust
@@ -617,7 +654,8 @@ function drawFoe(g, f, dt) {
   const air = lift > 0.05 ? Math.min(1, lift / 2.2) : 0;
   shadow(f.x, foot, r * (boss ? 1.8 : 1.4) * (1 - 0.3 * air), r * (boss ? 0.65 : 0.5) * (1 - 0.3 * air));
   const flash = f.flash > 0 ? (boss ? 0.4 : 0.65) : f.shove ? 0.45 : f.ice > 0 ? 0.5 : 0, c = f.flash > 0 || f.shove ? '#fff' : '#cfeeff';
-  const o = { flip: !boss && f.kind !== 'clam' && st.flip, hop, tilt, alpha: f.sleep ? 0.7 : 1, flash, flashC: c };
+  const o = { flip: !boss && f.kind !== 'clam' && st.flip, hop, tilt, flash, flashC: c };
+  if (f.kind === 'bug' && f.act === 'wind' && Math.floor(NOW * 12) % 2) { o.flash = 0.8; o.flashC = '#ffd0a0'; }
   if (sx !== 1 || sy !== 1) { o.sx = sx; o.sy = sy; }
   if (two) o.src = form2(n);
   if (f.daze > 0) { o.halo = '#ffe27a'; o.haloA = 0.5 + 0.25 * Math.sin(NOW * 10); o.haloK = 1.08; o.over = '#ffe27a'; o.overA = 0.1 + 0.06 * Math.sin(NOW * 10); }   // open: a yellow edge and glow, this is the time to strike
@@ -633,11 +671,7 @@ function drawFoe(g, f, dt) {
     }
   }
   if (f.stun > 0 || f.daze > 0) for (let i = 0; i < 3; i++) { const a = NOW * 7 + i * TAU / 3, hh = (boss ? Hs : H) * 1; star(g, f.x + Math.cos(a) * r * 0.75, foot - hh - 0.05 + Math.sin(a) * 0.14, boss ? 0.22 : 0.15, '#ffe27a'); }
-  if (f.sleep) {
-    g.fillStyle = '#fff'; g.textAlign = 'center';
-    for (let i = 0; i < 2; i++) { const k = (NOW / 1.6 + i / 2 + f.id * 0.37) % 1; g.globalAlpha = Math.sin(k * Math.PI); g.font = `800 ${0.4 + i * 0.2}px system-ui, sans-serif`; g.fillText('z', f.x + r * 0.5 + k * 0.5, foot - H - k * 0.9); }
-    g.globalAlpha = 1;
-  }
+  if (f.kind === 'turtle') shield(g, f, foot);
   if (f.ice > 0) {   // in ice: a pale floor and three crystals
     g.globalAlpha = 0.4; g.fillStyle = ICE; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * TAU / 6) * r * 1.35, foot - 0.1 + Math.sin(i * TAU / 6) * r * 0.55); g.closePath(); g.fill();
     g.globalAlpha = 0.75; g.strokeStyle = '#fff'; g.lineWidth = 0.04; g.beginPath();
@@ -649,7 +683,7 @@ function drawFoe(g, f, dt) {
   }
   if (f.fire > 0) { g.fillStyle = FIRE; g.beginPath(); flameShape(f.x + Math.sin(S.t * 13 + f.id) * 0.2, foot - H * 0.55, 0.28, NOW * 12 + f.id); g.fill(); }
   if (f.mark > 0) reticle(g, f.x, foot - H - 0.8, f.mark);
-  if (f.hp < f.max || f.armor > 0) {
+  if (f.kind !== 'bug' && (f.hp < f.max || f.armor > 0)) {
     const w = boss ? 2.2 : 1, y = foot - H - 0.2;
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(f.x - w / 2 - 0.04, y - 0.04, w + 0.08, 0.22); g.fillStyle = C.bad; g.fillRect(f.x - w / 2, y, w * Math.max(0, f.hp / f.max), 0.14);
     if (f.armor > 0 && f.armorMax) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(f.x - w / 2 - 0.04, y - 0.25, w + 0.08, 0.2); g.fillStyle = '#aab6c4'; g.fillRect(f.x - w / 2, y - 0.22, w * Math.min(1, f.armor / f.armorMax), 0.12); }   // the second, grey bar: the armour
@@ -661,9 +695,119 @@ function flameShape(x, y, r, ph) {   // a tongue of flame with its foot at (x, y
   g.moveTo(x - r, y); g.quadraticCurveTo(x - r * 0.9, y - r * 1.3, x + sw, y - r * 2.6); g.quadraticCurveTo(x + r * 0.9, y - r * 1.2, x + r, y); g.closePath();
 }
 
+// ---------- traps of the places and the shots of the creatures ----------
+const HOT = '#ff5a2a', ORB = '#38d6c4', SHOT_UP = 0.35;   // SHOT_UP: a shot flies at the height of a body
+const SPORE = ['#ffb04a', '#ff7a3a', '#e8e08a'], BASH = SIM.BASH || { r: 2, half: 0.7 }, HOG_FAN = 0.26, HOG_AIM = 12;
+const TR = new Map(), WARN = { puff: 0.7, spikes: 0.6, flame: 1 };   // per trap: the state and how long it has been in it
+function trapAge(t, dt) {
+  let o = TR.get(t.id); if (!o || o.state !== t.state) TR.set(t.id, o = { state: t.state, age: 0 }); else o.age += dt;
+  return o.age;
+}
+const warnK = (t) => Math.min(1, (TR.get(t.id) || { age: 0 }).age / (t.full || WARN[t.kind] || 1));
+function dashed(g, alpha) { g.globalAlpha = alpha; g.strokeStyle = HOT; g.lineWidth = 0.07; g.setLineDash([0.28, 0.2]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+function trapGround(g, t) {   // what of a trap lies on the floor: under all the figures
+  if (t.state === 'gone' && t.kind !== 'spikes') return;
+  const k = warnK(t), beat = 0.5 + 0.5 * Math.sin(NOW * 18);
+  if (t.kind === 'puff') {
+    disc(g, t.x, t.y, t.r || 1.8);
+    if (t.state === 'idle') dashed(g, 0.4);
+    else { g.fillStyle = 'rgba(255,90,42,.24)'; g.fill(); g.strokeStyle = HOT; g.lineWidth = 0.1; g.stroke(); if (t.state === 'warn') { g.fillStyle = 'rgba(255,90,42,.36)'; disc(g, t.x, t.y, (t.r || 1.8) * k); g.fill(); } }
+  } else if (t.kind === 'spikes') {
+    const w = t.w || 2.4, h = t.h || 2.4, n = t.state === 'on' ? 'spikes-on' : 'spikes';
+    const jx = t.state === 'warn' ? Math.sin(NOW * 70) * 0.05 : 0, x = t.x - w / 2 + jx, y = t.y - h / 2;
+    if (t.state === 'gone') g.globalAlpha = 0.55;
+    if (ready(n)) g.drawImage(IMG[n], x, y, w, h); else { g.fillStyle = '#d9b06a'; g.fillRect(x, y, w, h); }
+    g.globalAlpha = 1;
+    if (t.state === 'warn' || t.state === 'on') {
+      if (t.state === 'warn') { g.fillStyle = `rgba(255,60,30,${0.16 + 0.3 * k})`; g.fillRect(x, y, w, h); }   // the steel that is out stays untinted: it must read
+      g.strokeStyle = '#2b0d06'; g.lineWidth = 0.24; g.strokeRect(x, y, w, h); g.strokeStyle = HOT; g.lineWidth = t.state === 'on' ? 0.15 : 0.1 + 0.08 * beat; g.strokeRect(x, y, w, h);
+    }
+  } else if (t.kind === 'flame') {
+    const len = t.len || 7, half = t.half || 0.6;
+    g.save(); g.translate(t.x, t.y); g.rotate(t.a || 0); g.beginPath(); g.rect(0, -half, len, half * 2);
+    if (t.state === 'idle') dashed(g, 0.35);
+    else {
+      g.fillStyle = 'rgba(255,90,42,.24)'; g.fill(); g.strokeStyle = HOT; g.lineWidth = 0.1; g.stroke();
+      if (t.state === 'warn') {   // it smoulders: embers along the strip, the fill grows
+        g.fillStyle = 'rgba(255,90,42,.3)'; g.fillRect(0, -half * k, len, half * 2 * k);
+        for (let i = 0; i < len * 3; i++) { const q = hash(i, t.id); g.fillStyle = i % 2 ? '#ffd45a' : '#ff8a3c'; disc(g, q * len, (hash(t.id, i) - 0.5) * half * 1.7, 0.05 + 0.06 * Math.abs(Math.sin(NOW * 8 + i))); g.fill(); }
+      }
+    }
+    g.restore();
+  }
+}
+function drawPuff(g, t) {
+  const warn = t.state === 'warn', k = warnK(t), n = warn ? 'puff-warn' : 'puff', foot = t.y + 0.4;
+  shadow(t.x, foot, 0.75, 0.26);
+  spr(g, n, t.x + (warn ? Math.sin(NOW * 60) * 0.04 : 0), foot, 1.15, { grow: warn ? 1 + 0.45 * k : 1 + 0.03 * Math.sin(NOW * 2 + t.id), flash: warn && Math.floor(NOW * 14) % 2 ? 0.35 : 0, flashC: '#ffe27a' });
+}
+function drawHead(g, t) {
+  const foot = t.y + 0.75;
+  shadow(t.x, foot, 1.15, 0.42); spr(g, 'flame', t.x, foot, 1.8, { hop: t.state === 'warn' ? Math.abs(Math.sin(NOW * 40)) * 0.04 : 0 });
+  if (t.state === 'warn' || t.state === 'on') { g.globalAlpha = t.state === 'on' ? 0.9 : 0.25 + 0.65 * warnK(t); g.drawImage(glowImg(), t.x - 0.7, foot - 1.15, 1.4, 1.2); g.globalAlpha = 1; }
+}
+function trapOver(g, t) {   // the strike itself: over the figures
+  if (t.state !== 'on') return;
+  if (t.kind === 'puff') {   // a cloud of hot spores inside the circle
+    const R = t.r || 1.8, a = (TR.get(t.id) || { age: 0 }).age, grow = Math.min(1, 0.4 + a * 5);
+    for (let i = 0; i < 16; i++) { const q = i * 2.4, d = Math.sqrt(hash(i, t.id)) * R * 0.72 * grow; g.fillStyle = SPORE[i % 3]; g.globalAlpha = 0.6; disc(g, t.x + Math.cos(q) * d, t.y - 0.2 + Math.sin(q) * d * 0.85 + Math.sin(NOW * 6 + i) * 0.08, R * (0.2 + 0.1 * hash(t.id, i)) * grow); g.fill(); }
+    g.globalAlpha = 1; g.strokeStyle = HOT; g.lineWidth = 0.1; disc(g, t.x, t.y, R); g.stroke();
+  } else if (t.kind === 'flame') {
+    const len = t.len || 7, half = t.half || 0.6;
+    g.save(); g.translate(t.x, t.y); g.rotate(t.a || 0);
+    for (const [c, sc, al, ph] of [['#e8401c', 1, 0.82, 0], ['#ff8a2a', 0.72, 0.95, 2], ['#ffe05a', 0.4, 1, 4]]) {
+      g.fillStyle = c; g.globalAlpha = al; g.beginPath(); g.moveTo(0.5, -half * sc * 0.5);
+      for (let x = 1; x < len; x += 0.5) g.lineTo(x, -half * sc * (0.85 + 0.2 * Math.sin(NOW * 24 - x * 5 + ph)));
+      g.quadraticCurveTo(len + 0.25, 0, len - 0.5, half * sc * 0.9);
+      for (let x = len - 1; x >= 1; x -= 0.5) g.lineTo(x, half * sc * (0.85 + 0.2 * Math.sin(NOW * 21 - x * 6 + ph)));
+      g.lineTo(0.5, half * sc * 0.5); g.closePath(); g.fill();
+    }
+    g.globalAlpha = 1; g.strokeStyle = HOT; g.lineWidth = 0.09; g.strokeRect(0, -half, len, half * 2); g.restore();
+  }
+}
+function drawShot(g, b) {
+  const x = b.x, y = b.y - SHOT_UP, a = b.a || 0, c = Math.cos(a), n = Math.sin(a), own = !!b.rev;
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x, b.y + 0.15, 0.24, 0.1, 0, 0, TAU); g.fill();
+  const orb = b.kind === 'orb', R = Math.max(0.24, b.r || 0.2), tail = orb ? 0.8 : 1.1;
+  g.strokeStyle = own ? C.own : orb ? ORB : HOT;
+  for (const [al, w, l] of [[0.35, 0.22, tail], [0.75, 0.1, tail * 0.6]]) { g.globalAlpha = al; g.lineWidth = w; g.beginPath(); g.moveTo(x - c * 0.2, y - n * 0.2); g.lineTo(x - c * l, y - n * l); g.stroke(); }
+  g.globalAlpha = 1;
+  if (orb) {
+    g.globalAlpha = 0.35; g.fillStyle = own ? C.own : ORB; disc(g, x, y, R * 1.6); g.fill(); g.globalAlpha = 1;
+    g.fillStyle = own ? C.own : ORB; g.strokeStyle = '#08302c'; g.lineWidth = 0.08; disc(g, x, y, R); g.fill(); g.stroke(); g.fillStyle = '#eafffb'; disc(g, x - R * 0.25, y - R * 0.25, R * 0.4); g.fill();
+    return;
+  }
+  g.save(); g.translate(x, y); g.rotate(a);
+  g.fillStyle = own ? 'rgba(159,232,255,.5)' : 'rgba(255,90,42,.55)'; g.beginPath(); g.ellipse(0, 0, 0.55, 0.26, 0, 0, TAU); g.fill();
+  if (ready('needle')) {
+    const w = 0.85, h = w * DIM.needle[1] / DIM.needle[0];
+    g.drawImage(IMG.needle, -w / 2, -h / 2, w, h); g.globalAlpha = 0.65; g.drawImage(tinted('needle', own ? C.own : '#ff6a3a'), -w / 2, -h / 2, w, h); g.globalAlpha = 1;
+    g.fillStyle = '#fff'; disc(g, -0.12, -0.05, 0.06); g.fill();
+  }
+  g.restore();
+}
+function hogAim(g, s, f) {   // the hog's aim: a thin red line that thickens towards the shot, three of them for a fan
+  const k = f.full ? Math.min(1, Math.max(0, 1 - f.t / f.full)) : 0.5;
+  for (const d of f.fan === 3 ? [-HOG_FAN, 0, HOG_FAN] : [0]) {
+    const a = f.a + d, len = d === 0 && f.aimLen ? f.aimLen : dashEnd(s, { x: f.x, y: f.y, r: 0.16, a }, f.aimLen || HOG_AIM);
+    const x = f.x + Math.cos(a) * len, y = f.y + Math.sin(a) * len - SHOT_UP;
+    g.beginPath(); g.moveTo(f.x + Math.cos(a) * f.r, f.y + Math.sin(a) * f.r - SHOT_UP); g.lineTo(x, y);
+    g.strokeStyle = 'rgba(40,0,0,.35)'; g.lineWidth = 0.08 + 0.13 * k; g.stroke(); g.strokeStyle = HOT; g.globalAlpha = 0.55 + 0.45 * k; g.lineWidth = 0.04 + 0.11 * k; g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = HOT; disc(g, x, y, 0.07 + 0.08 * k); g.fill();
+  }
+}
+function owlThread(g, f) {   // the shaman's thread of light to the one it is shielding
+  const o = S.foes.find((q) => q.id === f.to); if (!o) return;
+  const ax = f.x + (ST.get(f.id)?.flip ? -0.5 : 0.5), ay = f.y - 1.1, bx = o.x, by = o.y - 0.3, l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l, ny = (bx - ax) / l;
+  g.beginPath(); for (let i = 0; i <= 14; i++) { const q = i / 14, w = Math.sin(q * 9 - NOW * 14) * 0.14 * Math.sin(Math.PI * q); g.lineTo(ax + (bx - ax) * q + nx * w, ay + (by - ay) * q + ny * w); }
+  for (const [c, w, al] of [['#0b4a44', 0.2, 0.55], [ORB, 0.12, 1], ['#eafffb', 0.04, 1]]) { g.strokeStyle = c; g.lineWidth = w; g.globalAlpha = al; g.stroke(); }
+  g.globalAlpha = 1; g.strokeStyle = ORB; g.lineWidth = 0.1; g.beginPath(); g.ellipse(o.x, o.y + o.r * 0.6, o.r * 1.5, o.r * 0.75, 0, 0, TAU); g.stroke();
+  g.globalAlpha = 0.2; g.fillStyle = ORB; g.fill(); g.globalAlpha = 1;
+}
+
 // ---------- the main drawing ----------
 export function draw(g, s, box, dt, stick) {
-  if (s !== cur) { cur = s; ST.clear(); PET.clear(); hero.seg = 0; hero.flip = false; hurtAt = -9; }
+  if (s !== cur) { cur = s; ST.clear(); PET.clear(); TR.clear(); hero.seg = 0; hero.flip = false; hurtAt = -9; }
   if (!PICS.warm) { PICS.warm = 1; for (const id of Object.keys(TINT)) pic(id, TINT[id]); }
   G = g; S = s; DT = dt; NOW = performance.now() / 1000;
   follow(s, box, dt, false);
@@ -696,13 +840,15 @@ export function draw(g, s, box, dt, stick) {
       }
     }
   }
+  const traps = s.traps || [];
+  for (const t of traps) { trapAge(t, dt); if (seen(t.y, 9, null)) trapGround(g, t); }
   for (const e of fx) if (GROUND[e.k]) paint(g, e, 0);
   if (s.snare) drawSnare(g, s.snare);
   for (const r of s.echoRays) drawSnare(g, r, true);
   // everything that stands: a list ordered by the feet
   L.length = 0; pn = 0; FIG.length = 0; fn_ = 0;
   fig(m.x, m.y + 0.38, 1.1, 1.8);
-  for (const f of s.foes) if (seen(f.y, 3, f.x)) fig(f.x, f.y + f.r * 0.7, f.kind === 'boss' ? 3 : 1.4, HEIGHT_OF[f.kind]);
+  for (const f of s.foes) if (seen(f.y, 3, f.x)) fig(f.x, f.y + f.r * 0.7, f.kind === 'boss' ? 3 : 1.4, HEIGHT_OF[f.kind] || 1.4);
   for (const p of parts) {
     const pl = place(p.i);
     for (const o of p.rocks) if (seen(o.y, o.r + 1.5, o.x)) for (const q of propsOf(o, pl)) put(q.foot, drawProp, q);
@@ -722,6 +868,7 @@ export function draw(g, s, box, dt, stick) {
   }
   if (s.prize && seen(s.prize.y, 2)) put(s.prize.y + 0.8, drawGlowChest, s.prize);
   for (const k of s.gins) put(k.y - 0.2, drawGin, k);
+  for (const t of traps) { if (t.kind === 'puff' && t.state !== 'gone' && t.state !== 'on' && seen(t.y, 3, t.x)) put(t.y + 0.4, drawPuff, t); if (t.kind === 'flame' && seen(t.y, 3, t.x)) put(t.y + 0.75, drawHead, t); }
   for (const b of s.bombs) put(b.y + 0.3, drawBomb, b);
   for (const f of s.foes) if (seen(f.y, 3, f.x)) put(f.y + f.r * 0.7, drawFoe, f, dt);
   for (const o of s.pets) put(o.y + 0.5, drawPet, o);
@@ -737,7 +884,12 @@ export function draw(g, s, box, dt, stick) {
   for (const e of fx) if (GROUND[e.k]) e.t += dt;
   for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t >= fx[i].life) fx.splice(i, 1);
   // the attacks, last: the same red sectors and lanes, circles on the ground, and what falls into them
+  for (const t of traps) if (seen(t.y, 9, null)) trapOver(g, t);
   for (const f of s.foes) {
+    if (f.born > 0) continue;
+    if (f.kind === 'hog') { if (f.act === 'wind') hogAim(g, s, f); continue; }
+    if (f.kind === 'owl') { if (f.act === 'wind') owlThread(g, f); continue; }
+    if (f.kind === 'bug') { if (f.act === 'wind') { g.save(); g.translate(f.x, f.y); g.rotate(f.a); lane(g, dashEnd(s, f, 1.8), 0.22, f.full ? 1 - f.t / f.full : 0); g.restore(); } continue; }
     if (f.kind === 'clam' && f.cast) for (const c of f.cast) { g.globalAlpha = 0.45; g.strokeStyle = C.bad; g.lineWidth = 0.08; g.setLineDash([0.2, 0.14]); disc(g, c.x, c.y, MOVES.trail.r); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }   // the flower's circles still to come, faint: they read in order
     if (f.move === 'leap' && (f.act === 'wind' || f.air)) {   // the mushroom's leap: the circle where it will land, growing; in the air it is full and beats
       circle(g, f.tx, f.ty, MOVES.leap.r, f.air ? 1 : 1 - f.t / f.full);
@@ -752,11 +904,11 @@ export function draw(g, s, box, dt, stick) {
     if (f.act !== 'wind') continue;
     const k = 1 - f.t / f.full;
     g.save(); g.translate(f.x, f.y); g.rotate(f.a);
-    if (f.kind === 'crab') {
-      const shape = (r) => { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, -SECTOR.half, SECTOR.half); g.closePath(); };
-      g.fillStyle = 'rgba(255,90,74,.22)'; shape(SECTOR.r); g.fill(); g.strokeStyle = C.bad; g.lineWidth = 0.09; g.stroke();
-      g.fillStyle = 'rgba(255,90,74,.45)'; shape(SECTOR.r * k); g.fill();
-    } else {
+    if (f.kind === 'crab' || f.kind === 'turtle') {
+      const sec = f.kind === 'crab' ? SECTOR : BASH, shape = (r) => { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, -sec.half, sec.half); g.closePath(); };
+      g.fillStyle = 'rgba(255,90,74,.22)'; shape(sec.r); g.fill(); g.strokeStyle = C.bad; g.lineWidth = 0.09; g.stroke();
+      g.fillStyle = 'rgba(255,90,74,.45)'; shape(sec.r * k); g.fill();
+    } else if (f.kind === 'ray' || f.kind === 'boss' || f.kind === 'clam') {
       if (f.kind === 'boss' && f.move && f.move !== 'ram' && f.move !== 'chain') { g.restore(); continue; }   // the other moves of the boss have their own marks (circles, strips)
       lane(g, dashEnd(s, f, f.kind === 'ray' ? 7.5 : 99), f.kind === 'ray' ? 0.45 : 0.85, k);
     }
@@ -770,6 +922,7 @@ export function draw(g, s, box, dt, stick) {
   }
   for (const z of s.zones) if (z.by !== 'stomp') fall(g, boss || z.by === 'rocks' ? 'boulder' : 'spit', z.x, z.y, z.r, Math.min(1, z.t / z.full));   // a stomp comes from the golem's foot, nothing falls
   if (s.bubble) fall(g, 'boulder', s.bubble.x, s.bubble.y, RULES.bubbleR, Math.min(1, s.bubble.t / RULES.bubble));
+  for (const b of s.shots || []) drawShot(g, b);
   g.restore();
   cam.top = top0; cam.left = left0;
   pointers(g, s, box, NOW);
@@ -864,10 +1017,7 @@ function paint(g, e, dt) {
   else if (e.k === 'fan') {
     g.fillStyle = '#ffb070'; g.globalAlpha = 0.55 * (1 - k); g.beginPath(); g.moveTo(e.x, e.y); g.arc(e.x, e.y, 1.7 * (0.5 + k), e.a - POWER.shotFan / 2, e.a + POWER.shotFan / 2); g.closePath(); g.fill();
   }
-  else if (e.k === 'bang') {
-    g.fillStyle = C.bad; g.textAlign = 'center'; g.font = '900 0.9px system-ui, sans-serif';
-    for (const id of e.ids) { const f = cur && cur.foes.find((o) => o.id === id); if (f) { const y = f.y + f.r * 0.7 - HEIGHT_OF[f.kind] - 0.4 - k * 0.3; g.strokeStyle = '#2a0d0a'; g.lineWidth = 0.14; g.strokeText('!', f.x, y); g.fillText('!', f.x, y); } }
-  }
+
   else if (e.k === 'num') { g.fillStyle = e.c; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 0.1; g.font = `800 ${e.big ? 0.62 : 0.4}px system-ui, sans-serif`; g.textAlign = 'center'; g.strokeText(e.s, e.x, e.y - k * 0.7); g.fillText(e.s, e.x, e.y - k * 0.7); }
   g.globalAlpha = 1;
 }

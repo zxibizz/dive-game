@@ -2,7 +2,7 @@
 export default {
   "app.name": "Deepwood",
   "app.desc": "Run, stop, strike: forest, ruins and a fire dungeon, abilities that evolve, no ads, works offline",
-  "how": "Running charges you up, faster near enemies. Stopping lets a volley go. Clear a part, take the prize and pick a way up by its sign.",
+  "how": "Run to charge a volley. Stop to let it go. Clear a part, take the prize and pick a way up by its sign.",
   "play": "Play",
   "best": "Furthest part",
   "wins": "Wins",

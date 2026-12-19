@@ -101,7 +101,14 @@ const SOUND = {
   trip: (e) => { note(660, { type: 'triangle', vol: 0.12, dur: 0.12, to: 180, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 3000, f1: 6000, vol: 0.1, dur: 0.06, pan: panOf(e.x) }); haptic(14); },
   second: () => { knock(1.2, { f: 110 }); [0, 4, 7, 12, 16].forEach((n, i) => note(semi(523, n), { type: 'triangle', vol: 0.15, dur: 0.5, delay: 0.05 + i * 0.06 })); haptic(45); },
   bonus: (e) => { if (e.id !== 'second') soft('bonus', () => note(semi(1047, e.id === 'bold' ? 4 : e.id === 'grit' ? 2 : 0), { type: 'sine', vol: 0.035, dur: 0.18, to: 1319 })); },
-  wake: (e) => soft('wake', () => note(220, { type: 'square', vol: 0.05, dur: 0.18, to: 330, lp: 900, pan: panOf(e.x) })),
+  wave: () => { note(294, { type: 'square', vol: 0.06, dur: 0.18, lp: 900 }); note(440, { type: 'square', vol: 0.06, dur: 0.3, delay: 0.12, lp: 1100 }); },
+  shoot: (e) => soft('shoot', () => (e.kind === 'orb' ? note(520, { type: 'sine', vol: 0.07, dur: 0.22, to: 300, pan: panOf(e.x) }) : burst({ type: 'highpass', f0: 2400, f1: 1200, vol: 0.12, dur: 0.08, pan: panOf(e.x) }))),
+  shotend: (e) => { if (e.why === 'rock') soft('rock', () => knock(0.3, { f: 760, pan: panOf(e.x) })); },
+  block: (e) => soft('block', () => note(1760, { type: 'square', vol: 0.045, dur: 0.09, to: 1320, lp: 3600, pan: panOf(e.x) })),
+  guardbreak: (e) => { knock(1.0, { f: 210, pan: panOf(e.x) }); burst({ f0: 1400, f1: 200, vol: 0.2, dur: 0.25, pan: panOf(e.x) }); haptic(16); },
+  ward: (e) => soft('ward', () => { note(659, { type: 'sine', vol: 0.06, dur: 0.3, pan: panOf(e.x) }); note(988, { type: 'sine', vol: 0.05, dur: 0.4, delay: 0.08, pan: panOf(e.x) }); }),
+  trapwarn: (e) => soft('trapwarn', () => note(e.kind === 'puff' ? 392 : e.kind === 'spikes' ? 494 : 196, { type: 'triangle', vol: 0.07, dur: 0.35, to: e.kind === 'flame' ? 294 : 740, pan: panOf(e.x) })),
+  trapgo: (e) => soft('trapgo', () => { if (e.kind === 'spikes') knock(0.8, { f: 560, pan: panOf(e.x) }); else if (e.kind === 'flame') burst({ f0: 1200, f1: 400, vol: 0.14, dur: 0.6, pan: panOf(e.x) }); else { knock(0.7, { f: 180, pan: panOf(e.x) }); burst({ f0: 900, f1: 220, vol: 0.2, dur: 0.3, pan: panOf(e.x) }); } }),
 };
 
 // ---------- screen ----------
@@ -191,7 +198,16 @@ function take(i) {
 }
 $('cards').addEventListener('click', (e) => { const b = e.target.closest('.pc'); if (b && mode === 'pick' && waitT <= 0) take(Number(b.dataset.i)); });
 on('btnReroll', () => { if (mode === 'pick' && waitT <= 0) { reroll(g); cards(); } });
+let waveShown = '', waveFlash = false;
+function waves() {   // which wave of the arena is on: a dot for each, no words; the new one flashes
+  const w = g.wave, s = w && w.of > 1 ? `${g.part.i}|${w.n}|${w.of}` : '';
+  if (s === waveShown && !waveFlash) return;
+  waveShown = s;
+  $('waves').innerHTML = s ? Array.from({ length: w.of }, (_, i) => `<i class="${i + 1 < w.n ? 'done' : i + 1 === w.n ? `now${waveFlash ? ' flash' : ''}` : ''}"></i>`).join('') : '';
+  waveFlash = false;
+}
 function hud() {
+  waves();
   const s = `${g.me.hp}|${g.max}|${g.part.i}|${JSON.stringify(g.own)}`;
   if (s === shown) return;
   shown = s;
@@ -235,7 +251,7 @@ function update(dt) {
     if (auto) reflex(g);
     const [x, y] = auto ? auto(g, STEP) : push();
     step(g, x, y, STEP);
-    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; if (e.k === 'bonus') bonus(e); if (e.k === 'second') secondFlash(); }
+    for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; if (e.k === 'wave') waveFlash = true; if (e.k === 'bonus') bonus(e); if (e.k === 'second') secondFlash(); }
     g.events.length = 0;
   }
   count();
