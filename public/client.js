@@ -57,7 +57,22 @@ const SOUND = {
   shard: (e) => soft('shard', () => { note(2349, { vol: 0.03, dur: 0.07, to: 1760, pan: panOf(e.x) }); note(2794, { vol: 0.022, dur: 0.06, delay: 0.035, to: 2093, pan: panOf(e.x) }); }),
   snarearm: () => note(880, { vol: 0.04, dur: 0.1 }),
   heal: () => [0, 7].forEach((n, i) => note(semi(659, n), { vol: 0.12, dur: 0.4, delay: i * 0.1 })),
-  hit: (e) => { if (e.how === 'shot' || e.how === 'volley') soft('hit', () => knock(0.28, { f: 420, pan: panOf(e.x) })); },
+  hit: (e) => { if (e.armor) soft('hitA', () => note(2100, { type: 'square', vol: 0.03, dur: 0.07, to: 1500, lp: 3500, pan: panOf(e.x) })); else if (e.how === 'shot' || e.how === 'volley') soft('hit', () => knock(0.28, { f: 420, pan: panOf(e.x) })); },   // a hit on armour rings
+  mstart: (e) => {   // the new attacks: each winds up with a voice of its own, quieter than the old ones
+    const p = panOf(e.x);
+    if (e.move === 'leap') note(260, { type: 'triangle', vol: 0.05, a: 0.05, dur: 0.6, to: 520, lp: 900, pan: p });
+    else if (e.move === 'stomp') note(120, { type: 'sawtooth', vol: 0.06, a: 0.1, dur: 0.9, to: 70, lp: 500, pan: p });
+    else if (e.move === 'cracks') burst({ type: 'highpass', f0: 1400, f1: 700, vol: 0.04, dur: 0.8, pan: p });
+    else if (e.move === 'call') note(95, { type: 'sawtooth', vol: 0.06, a: 0.1, dur: 0.9, to: 65, lp: 400, pan: p });
+  },
+  leap: (e) => burst({ f0: 300, f1: 1400, vol: 0.08, dur: 0.2, pan: panOf(e.x) }),
+  mend: (e) => {
+    if (e.move === 'leap') { knock(0.6, { f: 200, pan: panOf(e.x) }); haptic(8); }
+    else if (e.move === 'stomp') { knock(1.0, { f: 130, pan: panOf(e.x) }); burst({ f0: 500, f1: 120, vol: 0.18, dur: 0.3, pan: panOf(e.x) }); haptic(20); }
+  },
+  crack: (e) => soft('crack', () => { burst({ f0: 1800, f1: 300, vol: 0.14, dur: 0.2, pan: panOf(e.x) }); knock(0.4, { f: 170, pan: panOf(e.x) }); }),
+  armorbreak: (e) => { knock(0.7, { f: 260, pan: panOf(e.x) }); note(1560, { type: 'square', vol: 0.06, dur: 0.25, to: 520, lp: 3000, pan: panOf(e.x) }); burst({ type: 'highpass', f0: 3000, f1: 5200, vol: 0.09, dur: 0.2, pan: panOf(e.x) }); haptic(12); },
+  daze: (e) => { if (e.why === 'wall') knock(0.5, { f: 300, pan: panOf(e.x) }); },
   dead: (e) => { knock(0.7, { f: 300, pan: panOf(e.x) }); note(392, { type: 'triangle', vol: 0.12, dur: 0.25, to: 196, pan: panOf(e.x) }); },
   wind: (e) => note(e.kind === 'crab' ? 330 : e.kind === 'ray' ? 247 : e.kind === 'boss' ? 208 : 294, { type: 'square', vol: 0.07, a: 0.05, dur: 0.35, lp: 1100, to: e.kind === 'ray' ? 494 : 0, pan: panOf(e.x) }),
   snap: (e) => knock(0.5, { f: 520, pan: panOf(e.x) }),
