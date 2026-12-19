@@ -6,15 +6,15 @@ import { BOWS, PARTS, POWER, RULES, KINDS, create, step, choose, reroll, partsFo
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(kit, foes = []) {   // an open field, the hero at (5, 0), creatures that sit still
   const g = create(3, 0, null, kit); g.pick = null; g.room = 0;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
-  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
+  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
   g.part.cleared = false;
   return g;
 }
 const run = (g, secs, dx = 0, dy = 0, each) => { const ev = []; for (let i = 0; i < Math.round(secs / dt); i++) { step(g, dx, dy, dt); if (each) each(g); ev.push(...g.events); g.events.length = 0; } return ev; };
 const count = (ev, k) => ev.filter((e) => e.k === k).length;
 const bosses = (seed, kit) => { const g = create(seed, 4, { k: 'boss' }, kit); return g; };
-function toPrize(g) { g.foes = []; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt); }
+function toPrize(g) { g.foes = []; g.part.waves = []; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt); }
 
 test('the table: eight parts, the ones that would do nothing are not offered', () => {
   assert.equal(PARTS.length, 8);

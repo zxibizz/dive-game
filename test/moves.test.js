@@ -10,8 +10,8 @@ const count = (ev, k, f = () => true) => ev.filter((e) => e.k === k && f(e)).len
 const hurts = (g, key) => g.log.hurts[key] || 0;
 function arena(kit, foes = [], at = 0, seed = 3) {   // an open field, the hero at (5, 0) with 99 hearts, the creatures sit still until `wait: 0`
   const g = create(seed, at, null, kit); g.pick = null; g.room = at;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.cracks = []; g.me.x = 5; g.me.y = 0; g.me.hp = g.max = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
-  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '', form: kind === 'boss' ? 1 : undefined, ...extra });
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.cracks = []; g.me.x = 5; g.me.y = 0; g.me.hp = g.max = 99; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
+  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '', form: kind === 'boss' ? 1 : undefined, ...extra });
   g.part.cleared = false;
   return g;
 }
@@ -201,8 +201,14 @@ test('trail: she can leave each circle in its wind-up less 0.22 s; the push turn
 });
 
 // ---------- the armour ----------
-test('armour: one of a group has 0.4 of its health from part 6 and in a dangerous part from part 3, not elsewhere, not on a boss', () => {
-  const plated = (seed, at, sign) => { const g = create(seed, at, sign); const groups = {}; for (const f of g.foes) (groups[f.grp] = groups[f.grp] || []).push(f); return Object.values(groups).map((a) => a.filter((f) => f.armor > 0).length).concat(g.foes.filter((f) => f.armor > 0 && Math.abs(f.armor - 0.4 * f.hp) > 1e-9)); };
+const arrive = (g) => {   // every wave of the part at once
+  g.pick = null; const all = [];
+  while (g.part.waves.length) { g.part.waveT = 0; step(g, 0, 0, 1e-6); all.push(...g.foes); g.foes = []; }
+  if (all.length) g.foes = all;
+  return g;
+};
+test('armour: one of a wave has 0.4 of its health from part 6 and in a dangerous part from part 3, not elsewhere, not on a boss', () => {
+  const plated = (seed, at, sign) => { const g = arrive(create(seed, at, sign)); const groups = {}; for (const f of g.foes) (groups[f.grp] = groups[f.grp] || []).push(f); return Object.values(groups).map((a) => a.filter((f) => f.armor > 0).length).concat(g.foes.filter((f) => f.armor > 0 && Math.abs(f.armor - 0.4 * f.hp) > 1e-9)); };
   for (const seed of seeds(6)) {
     for (const at of [0, 1, 2, 3, 4]) assert.ok(plated(seed, at, null).every((n) => n === 0), `part ${at + 1}`);
     for (const at of [5, 6, 7, 8, 9]) assert.ok(plated(seed, at, null).every((n) => n === 1 || (at === 9 && n === 1)), `part ${at + 1}`);
@@ -236,7 +242,7 @@ test('armour: the execution of the hunt takes the armour first and does not kill
   run(g, 1); assert.equal(g.foes.length, 0, 'the rest of the volley kills it');
 });
 test('armour: a bot that runs and charges breaks it; only standing and shooting is slow', () => {
-  const g = arena({ act: '' }, [['crab', 5, -6, { armor: 10, armorMax: 10, hp: 20, max: 20, sleep: false }]], 5);
+  const g = arena({ act: '' }, [['crab', 5, -6, { armor: 10, armorMax: 10, hp: 20, max: 20 }]], 5);
   let shots = 0; for (let i = 0; i < 40; i++) { const f = g.foes[0]; const a = f.armor; hit(g, f, 1.5, 'shot'); shots += f.armor < a ? 1 : 0; }
   assert.ok(shots > 0);
   const h = arena({}, [['crab', 5, -3, { armor: 10, armorMax: 10, hp: 20, max: 20 }]], 5);
@@ -289,7 +295,7 @@ test('rocks: below half health four circles across her way with a gap of 1.6, as
 });
 test('the first boss from the start to the end: the ram as it was, the stomp, the rocks below half; the fight ends', () => {
   const seen = {};
-  for (const seed of [1, 2, 3, 4]) {
+  for (const seed of seeds(8)) {   // the bot keeps off the body, so she is near enough for a stomp in some runs only
     const g = create(seed, 4, null, { act: 'push' }); g.me.hp = g.max = 60; const b = bot('play', 'focus', ''), p = picker('focus');
     let guard = 0;
     while (!g.part.cleared && !g.over && g.t < 600) {

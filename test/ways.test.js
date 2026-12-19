@@ -7,10 +7,10 @@ Object.assign(POWER, { exec: [0.35, 0.45], rush: [5, 8], flyEvery: [5, 4], flyCa
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(own, foes = [], kit = { act: 'push' }) {   // an open field, the hero at (5, 0), creatures that sit still and cannot be killed by accident
   const g = create(3, 0, null, kit); g.pick = null; g.room = 0;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
   for (const [slot, way, st] of own) g.own[slot] = { way, step: st };
   for (const [kind, x, y, extra] of foes) {
-    const f = { id: ++g.id, kind, grp: 0, sleep: false, hp: 1000, max: 1000, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
+    const f = { id: ++g.id, kind, grp: 0, hp: 1000, max: 1000, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
     g.foes.push(f);
   }
   g.part.cleared = false;
@@ -48,6 +48,7 @@ test('hunt volley: a full volley executes the wounded it touched (20 / 30 %-ish:
 test('hunt run: the first bolt after a run of 2 or more hits x5 / x8 and at the peak marks; a short run does nothing', () => {
   for (const [st, k] of [[1, 5], [2, 8], [3, 8]]) {
     const g = arena([['run', 'hunt', st]], [['crab', 5, -6.5]]); g.me.shot = 0.05; run(g, 0.9, 1, 0);
+    g.me.charge = 0;   // the plain bolt is looked at, not the volley the run has charged
     const ev = run(g, 0.8), h = ev.find((e) => e.k === 'hit' && e.how === 'shot');
     assert.ok(h && Math.abs(h.dmg - RULES.dmg * k) < 1e-9, `step ${st}: ${h && h.dmg}`);
     assert.equal(g.foes[0].mark > 0, st === 3, `peak marks at step ${st}`);
@@ -153,7 +154,7 @@ test('cards: three of three ways in three places at first; a sign gives three of
       choose(g, (s + r) % 3); g.pick = offer(g);
     }
   }
-  const g = create(9, 3, { k: 'card', way: 'pack' }, { act: 'push' }); choose(g, 0); g.foes = []; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt);
+  const g = create(9, 3, { k: 'card', way: 'pack' }, { act: 'push' }); choose(g, 0); g.foes = []; g.part.waves = []; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt);
   assert.ok(g.pick.every((c) => c.way === 'pack') && new Set(g.pick.map((c) => c.slot)).size === 3, 'the prize of a pack sign: three packs in three places');
 });
 test('links: the card that brings the second way of a pair says so; has / ways / linked read the places', () => {

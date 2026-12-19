@@ -9,13 +9,13 @@ const seeded = (s = 7) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s 
 const run = (g, secs, dx = 0, dy = 0) => { const ev = []; for (let i = 0; i < Math.round(secs / dt); i++) { step(g, dx, dy, dt); ev.push(...g.events); g.events.length = 0; } return ev; };
 function arena(kit, foes = [], at = 0) {   // an open field, the hero at (5, 0), creatures that sit still (wait 99)
   const g = create(3, at, null, kit); g.pick = null; g.room = at;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.safe = 0; g.foes = []; g.events.length = 0;
-  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
+  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
   g.part.cleared = false;
   return g;
 }
 function advance(g, want = () => 0) {   // from a part with nothing left in it, through the prize and the chosen passage into the next part; returns the fork it saw
-  g.pick = null; g.foes = []; step(g, 0, 0, dt);
+  g.pick = null; g.foes = []; g.part.waves = []; step(g, 0, 0, dt);
   g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt);
   while (g.pick) choose(g, 0);
   const fork = g.fork, p = g.part, i = want(fork);
@@ -270,7 +270,7 @@ test('knot: cards that make a link come twice as often', () => {
   assert.ok(count(['knot']) > count([]) * 1.2);
 });
 test('early: the second part after part 2, the usual reward after the boss', () => {
-  const take = (g) => { g.pick = null; g.foes = []; g.part.cleared = false; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt); return g.pick; };
+  const take = (g) => { g.pick = null; g.foes = []; g.part.waves = []; g.part.cleared = false; step(g, 0, 0, dt); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, dt); return g.pick; };
   const early = create(1, 1, null, { talis: ['early'], act: 'push' }); early.room = 1;
   assert.ok(take(early).every((c) => c.part), 'parts after part 2');
   const late = create(1, 1, null, { act: 'push' }); late.room = 1;
@@ -315,10 +315,16 @@ test('crowd: one more attacks at once', () => {
   const going = (vows) => { const g = arena({ vows }, [['crab', 5.6, 0, { wait: 0 }], ['crab', 4.4, 0, { wait: 0 }], ['crab', 5, 0.9, { wait: 0 }], ['crab', 5, -0.9, { wait: 0 }]]); g.part.threats = 2; step(g, 0, 0, dt); return g.foes.filter((f) => f.act === 'wind').length; };
   assert.equal(going([]), 2); assert.equal(going(['crowd']), 3);
 });
+const arrive = (g) => {   // every wave of the part at once
+  g.pick = null; const all = [];
+  while (g.part.waves.length) { g.part.waveT = 0; step(g, 0, 0, 1e-6); all.push(...g.foes); g.foes = []; }
+  if (all.length) g.foes = all;
+  return g;
+};
 test('tough: the creatures are a third stronger', () => {
-  const sum = (vows) => create(5, 0, null, { vows }).foes.reduce((a, f) => a + f.hp, 0);
+  const sum = (vows) => arrive(create(5, 0, null, { vows })).foes.reduce((a, f) => a + f.hp, 0);
   assert.ok(Math.abs(sum(['tough']) / sum([]) - 1.3) < 1e-9);
-  assert.equal(JSON.stringify(create(5, 0, null, { vows: ['tough'] }).foes.map((f) => [f.x, f.y])), JSON.stringify(create(5).foes.map((f) => [f.x, f.y])));
+  assert.equal(JSON.stringify(arrive(create(5, 0, null, { vows: ['tough'] })).foes.map((f) => [f.x, f.y])), JSON.stringify(arrive(create(5)).foes.map((f) => [f.x, f.y])));
 });
 test('dry: half the hearts from the spring and the broth', () => {
   const broth = (vows) => { const g = create(1, 0, null, { vows }); g.me.hp = 2; g.pick = [{ id: 'breath' }]; choose(g, 0); return g.me.hp; };
@@ -364,7 +370,7 @@ test('every vow and all of them, and the most talismans that fit: a run without 
   assert.ok(finite(g)); assert.equal(g.vows.size, VOWS.length);
 });
 test('without talismans and vows the run is what it was', () => {
-  const was = [['', 'focus', 2, 'lost', 195.533, 9, 9, 79], ['shuttle', 'any', 4, 'lost', 144.8, 7, 7, 57], ['needle', 'hunt,pack', 3, 'won', 170.4, 9, 8, 86]];
+  const was = [['', 'focus', 2, 'lost', 262.683, 8, 8, 73], ['shuttle', 'any', 4, 'lost', 183.867, 8, 7, 66], ['needle', 'hunt,pack', 6, 'won', 213.733, 9, 5, 85]];
   for (const [bow, cards, seed, over, t, room, hits, kills] of was) for (const extra of [{}, { talis: [], vows: [] }]) {
     const g = play('play', cards, seed, 1200, { bow, act: 'push', ...extra });
     assert.deepEqual([g.over, g.t.toFixed(3), g.room, g.hits, g.kills], [over, t.toFixed(3), room, hits, kills]);

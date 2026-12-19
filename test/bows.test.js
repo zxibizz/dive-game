@@ -6,9 +6,9 @@ import { BOWS, POWER, RULES, KINDS, W, create, step, choose, play, act, reflex }
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(kit, foes = []) {   // an open field, the hero at (5, 0), creatures that sit still and cannot be killed by accident
   const g = create(3, 0, null, kit); g.pick = null; g.room = 0;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
   for (const [kind, x, y, extra] of foes) {
-    const f = { id: ++g.id, kind, grp: 0, sleep: false, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
+    const f = { id: ++g.id, kind, grp: 0, hp: 500, max: 500, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra };
     g.foes.push(f);
   }
   g.part.cleared = false;
@@ -76,11 +76,12 @@ test('snare: a stop with a charge sets one ray; it arms for half a second; then 
   assert.equal(count(ev1, 'snarearm'), 1); assert.ok(trip && trip.y > -4, 'the nearer one is first'); assert.ok('ax' in trip && 'bx' in trip && 'by' in trip);
   assert.equal(hit.length, 2, 'both on the ray, the one off it is not touched'); assert.equal(hit[0].dmg, RULES.volleyDmg * RULES.volley * POWER.snare);
   assert.equal(g.snare, null, 'a tripped ray is spent');
-  // a ray nobody crosses: sleepers do not trip it; it dies after its time; a newer one replaces it
-  const h = arena({ bow: 'snare' }, [['clam', 5, -7.7, { sleep: true, grp: 7 }]]); h.me.charge = 0.5;
-  h.foes[0].hp = h.foes[0].max = 5000; h.me.shot = 1e9;   // no plain shot wakes it
+  // a ray nobody crosses (the flower is taken away once it is set): it dies after its time; a newer one replaces it
+  const h = arena({ bow: 'snare' }, [['clam', 5, -7.7]]); h.me.charge = 0.5;
+  h.foes[0].hp = h.foes[0].max = 5000; h.me.shot = 1e9;
   run(h, 0.1); const first = h.snare; assert.ok(first, 'set');
   h.me.charge = 1; run(h, 0.1); assert.ok(h.snare && h.snare !== first, 'the new one replaces the old');
+  h.foes[0].y = -40;
   const ev2 = run(h, POWER.snareLife - 0.2); assert.ok(h.snare, 'still there before six seconds'); assert.equal(count(ev2, 'snareend'), 0);
   const ev3 = run(h, 0.4); assert.equal(h.snare, null); assert.equal(count(ev3, 'snareend'), 1);
 });
@@ -186,9 +187,10 @@ test('push: the boss is not moved and keeps its wind-up but takes the ring; crea
   const hp = g.foes[0].hp; act(g); run(g, 0.2);
   assert.equal(g.foes[0].x, 5); assert.equal(g.foes[0].y, -2); assert.equal(g.foes[0].act, 'wind');
   assert.ok(g.foes[0].hp < hp);
-  const h = arena({ act: 'push' }, [['crab', 6.2, 0.2, { sleep: true, grp: 5 }], ['crab', 9.5, 0]]);
+  const h = arena({ act: 'push' }, [['crab', 6.2, 0.2], ['crab', 9.5, 0]]);
   h.zones.push({ x: 5.4, y: 0, r: 1.15, t: 0, full: 0.4 }, { x: 5, y: -8, r: 1.15, t: 0, full: 0.4 });
   h.me.hp = 4; h.foes[1].x = 9.9; act(h);
+  Object.assign(h.foes[0], { x: 6.2, y: 0.2, shove: null });   // back where the burst is, to take it
   const hp0 = h.foes[0].hp, ev = run(h, 0.6);
   assert.equal(h.me.hp, 4, 'the burst does not touch her');
   assert.ok(ev.some((e) => e.k === 'reverse') && ev.filter((e) => e.k === 'reverse').length === 1, 'only the one in the ring turns');

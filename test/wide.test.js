@@ -5,9 +5,15 @@ import { readFileSync } from 'node:fs';
 import { RULES, W, VIEW, EDGE_SEEN, LAYOUTS, create, choose, step, targets, play, mesh, layoutRocks, inFrame, frameLeft } from '../public/sim.js';
 
 const dt = 1 / 60;
+const arrive = (g) => {   // every wave of the part at once
+  g.pick = null; const all = [];
+  while (g.part.waves.length) { g.part.waveT = 0; step(g, 0, 0, 1e-6); all.push(...g.foes); g.foes = []; }
+  if (all.length) g.foes = all;
+  return g;
+};
 const lone = (kind, fx, fy, hx = 3) => {   // one awake creature, nothing else, no rocks; the hero at (hx, 0)
   const g = create(1); choose(g, 0);
-  const f = g.foes[0]; Object.assign(f, { kind, sleep: false, born: 0, wait: 0, x: fx, y: fy, r: 0.5 });
+  const f = arrive(g).foes[0]; Object.assign(f, { kind, born: 0, wait: 0, x: fx, y: fy, r: 0.5 });
   g.foes = [f]; g.rocks = []; g.me.x = hx; g.me.y = 0; g.me.hp = 99; g.me.safe = 999; g.lo = -40; g.hi = 10;
   return { g, f };
 };
@@ -19,23 +25,26 @@ test('the field is 16 wide, the screen 12; the gates stand at W/2 ± 3, a single
     assert.deepEqual(g.parts[0].gate.ops.map((o) => o.x), [W / 2 - 3, W / 2 + 3]);
   }
 });
-test('far from the creatures a run charges at `far`, close at full speed, with nothing awake not at all; a full charge comes in a sensible run', () => {
-  const { g, f } = lone('crab', 8, -6); f.stun = 999;   // 6 away: far
-  let run = 0, dir = 1;
-  for (let i = 0; i < 60 * 4 && g.me.charge < 1; i++) { const l = g.me.x; if (g.me.x > 14) dir = -1; if (g.me.x < 2) dir = 1; step(g, dir, 0, dt); run += Math.abs(g.me.x - l); assert.ok(!g.me.close, 'far'); }
-  assert.ok(g.me.charge >= 1, `full after a run of ${run.toFixed(1)}`);
-  assert.ok(run >= RULES.chargeRun / RULES.far - 0.5 && run <= RULES.chargeRun / RULES.far + 1, `a run of ${run.toFixed(1)} at far ${RULES.far}`);
-  const c = lone('crab', 5, -1.5); c.f.stun = 999;   // close
-  for (let i = 0; i < 40; i++) step(c.g, 0.3, 0, dt); assert.ok(c.g.me.close);
-  const s = lone('crab', 14, -12); s.f.sleep = true; s.g.me.charge = 0;
-  for (let i = 0; i < 60; i++) step(s.g, 1, 0, dt); assert.equal(s.g.me.charge, 0, 'a sleeper charges nothing');
+test('a run charges the same near the creatures and far from them, with none out not at all; a full charge is a run of chargeRun', () => {
+  const run = (fy) => {   // runs to and fro until the charge is full
+    const { g, f } = lone('crab', 8, fy); f.stun = 999;
+    let way = 0, dir = 1;
+    for (let i = 0; i < 60 * 4 && g.me.charge < 1; i++) { const l = g.me.x; if (g.me.x > 11) dir = -1; if (g.me.x < 5) dir = 1; step(g, dir, 0, dt); way += Math.abs(g.me.x - l); }
+    assert.ok(g.me.charge >= 1, `full after a run of ${way.toFixed(1)}`);
+    return way;
+  };
+  const near = run(-2), far = run(-7);
+  assert.ok(Math.abs(near - far) < 1e-6, `${near} near, ${far} far`);
+  assert.ok(near >= RULES.chargeRun - 0.1 && near <= RULES.chargeRun + 0.2, `a run of ${near.toFixed(2)}`);
+  const s = lone('crab', 14, -12); s.f.born = 9;
+  for (let i = 0; i < 60; i++) step(s.g, 1, 0, dt); assert.equal(s.g.me.charge, 0, 'a mark on the ground charges nothing');
 });
-test('blood (the second charge) and the brace go on far from the creatures, at `far`', () => {
-  const near = lone('crab', 8, -1.5), far = lone('crab', 8, -7);
+test('blood (the second charge) and the brace go on as fast far from the creatures as near', () => {
+  const near = lone('crab', 8, -2), far = lone('crab', 8, -7);
   for (const { g, f } of [near, far]) { f.stun = 999; g.own.volley = { way: 'blood', step: 1 }; g.me.charge = 1; g.me.over = 0; }
-  for (let i = 0; i < 60; i++) { step(near.g, 0.2, 0, dt); step(far.g, 0.2, 0, dt); }
+  for (let i = 0; i < 30; i++) { step(near.g, 0.2, 0, dt); step(far.g, 0.2, 0, dt); }
   assert.ok(far.g.me.over > 0, `over ${far.g.me.over}`);
-  assert.ok(near.g.me.over > far.g.me.over * 1.2 || near.g.me.over >= 1, `${near.g.me.over} against ${far.g.me.over}`);
+  assert.ok(Math.abs(near.g.me.over - far.g.me.over) < 1e-6, `${near.g.me.over} against ${far.g.me.over}`);
 });
 test('what is on the screen is seen: in the middle of the field half the view each way, at the left wall up to the edge of the camera, with g.view the wider screen', () => {
   assert.equal(targets(lone('crab', 8 + VIEW / 2 + 0.5, -1, 8).g).length, 0);
@@ -64,12 +73,6 @@ test('a creature off the screen starts no attack, one on it does (also at the le
   for (let i = 0; i < 60; i++) { step(b.g, 0, 0, dt); n += b.g.events.filter((e) => e.k === 'wind' || e.k === 'mstart' || e.k === 'ram').length; b.g.events.length = 0; }
   assert.ok(n > 0 || b.f.act !== '' || b.f.move !== '', 'the boss wakes to its moves from the far side');
 });
-test('a sleeper wakes by nearness only when it is on the screen', () => {
-  const sleeper = (fx, hx) => { const { g, f } = lone('crab', fx, 0, hx); f.sleep = true; f.stun = 0; step(g, 0, 0, dt); return f.sleep; };
-  assert.equal(sleeper(14.8, 8), true, '6.8 away, off the screen (the edge is at 14)');
-  assert.equal(sleeper(13, 8), false, '5 away, on it');
-  assert.equal(sleeper(14.8, 8) && (() => { const { g, f } = lone('crab', 14.8, 0, 8); f.sleep = true; g.view = 20; step(g, 0, 0, dt); return f.sleep; })(), false, 'a wide screen: on it');
-});
 test('every layout keeps its rocks and gates inside the field and leaves ways of 2.5 and more (mirrored, shifted, both gates)', () => {
   for (let k = 0; k < LAYOUTS.length; k++) for (const mirror of [false, true]) for (const len of [24, 28, 32]) for (const ops of [[{ x: W / 2 - 3 }, { x: W / 2 + 3 }], [{ x: W / 2 }]]) {
     const hw = ops.length > 1 ? 1.1 : 1.5, p = { top: -len, bottom: 0, len, rocks: layoutRocks(k, mirror, 0, len - 24), gate: { y: -len, ops, hw } }, m = mesh(p, 1.25);
@@ -79,9 +82,9 @@ test('every layout keeps its rocks and gates inside the field and leaves ways of
   }
   assert.ok(LAYOUTS.every((l) => l.some(([x]) => x < W / 2 - 3) && l.some(([x]) => x > W / 2 + 3)), 'rocks on both sides, not in the middle strip alone');
 });
-test('groups sit all over the width, on ground the entrance gets to', () => {
+test('waves come all over the width', () => {
   let lo = W, hi = 0;
-  for (let s = 1; s <= 12; s++) { const g = create(s, 0); for (const f of g.foes) { assert.ok(f.x > 0 && f.x < W); lo = Math.min(lo, f.x); hi = Math.max(hi, f.x); } }
+  for (let s = 1; s <= 12; s++) { const g = arrive(create(s, 0)); for (const f of g.foes) { assert.ok(f.x > 0 && f.x < W); lo = Math.min(lo, f.x); hi = Math.max(hi, f.x); } }
   assert.ok(lo < 3 && hi > W - 3, `x from ${lo.toFixed(1)} to ${hi.toFixed(1)}`);
 });
 test('the bots, plain, kite and the rest, play 100 seeds without a hang or a NaN', () => {

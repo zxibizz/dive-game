@@ -1,17 +1,18 @@
 // The run without a screen: ten parts of one unbroken descent, three kinds of creatures, a boss in the middle and at the end.
-// The hero shoots the nearest creature while standing; a run close to creatures charges a volley that stopping lets go.
+// The hero shoots the nearest creature while standing; a run while creatures are out charges a volley that stopping lets go; to touch a creature costs a heart.
 // Builds are made of ways (Hades-like): six ways, four places (the shot, the volley, the run, the act); a card sits in one place and
 // changes it: hunt marks and executes, pack calls the fireflies and the wolf, trap lays bombs and gins, echo repeats, blood pays hearts for strength, storm strikes, freezes and burns.
 // Two ways at once make a link. The third step of a card is its peak.
 // Units: the world is W wide and grows upwards (y falls, it runs through the whole run), the hero is 0.36 in radius, time is
-// in seconds. A part is a stretch of the world between two gates: creatures stand in sleeping groups, a cleared part leaves a prize
-// before the gate, the prize gives the reward (a card or hearts), then the gate opens in two passages (one before a boss), each
+// in seconds. A part is a stretch of the world between two gates, a locked arena: the creatures come in waves (the next one when one or nobody is left), after the last one a prize
+// lies before the gate, the prize gives the reward (a card or hearts), then the gate opens in two passages (one before a boss), each
 // with a sign of what the next part gives; once the hero goes into one, the next part is built and the way back is shut.
 // step() takes the finger's direction and leaves what happened in `events` for the picture and the sound.
 // While `pick` is set the fight waits for choose(). A card: { way, slot, step, swap?, link?, now? } (or { id: 'breath' }); a sign: { k: 'card', way }.
 // A kit (`create(seed, at, sign, { bow, act })`): a bow part changes how the volley flies, the act is a move the screen calls with act(g) when g.actReady.
 // The second part of the crossbow (`g.part2`, '' or an id of PARTS): the prize of the boss of part 5 gives three of them as cards { part: id } (then the usual reward); the last boss gives none.
 // A kit may carry `part2`; `create(seed, at)` with at > 4 has none. Events: weight {x,y,r} (a full charge let go pushes the close ones off), sole {x,y} (a start from standing: 0.4 s of safety), shard {x,y} (a creature killed by a bolt throws shards), part2 {id}.
+// Waves: g.wave {n, of}, event wave {n, of}; foe.born > 0 — it is only a mark on the ground yet (foe.bornMax: how long it was). Touch: hurt by 'touch', she is thrown off the creature, it halts (foe.halt).
 // Events for the picture: act {id,x,y,r}, actready, shove {id,x,y,ax,ay}, bump {x,y,id}, reverse {x,y,r} (a pop turned on the creatures), back {x,y} (a shuttle bolt turns),
 // snare {ax,ay,bx,by}, snarearm {}, trip {x,y,ax,ay,bx,by}, snareend, mark {id,x,y}, exec {id,x,y}, pet {kind,x,y}, bite {x,y}, rush {x,y}, bomb {x,y,r}, blast {x,y,r,how},
 // ginset {x,y}, ginsnap {x,y}, hit {x,y,how,dmg}, dead {x,y,r,kind}, hurt {x,y,by} (a heart lost), give {x,y} (a heart paid), twin {x,y}, zap {ax,ay,x,y}, freeze {x,y,r}, overkill {x,y} (a charged volley goes), echo {x,y} (a volley comes again), iceboom {x,y}.
@@ -28,15 +29,17 @@
 // f.armor / f.armorMax: the armour (extra health) of one creature of a group. g.zones may carry by (what the heart is counted to), set (zones of one attack are one threat), own (the creature whose wind-up it is), solid (the push does not turn it).
 // g.cracks [{x,y,a,ex,ey,half,t,full,set,own,fan}]: the strips of the second boss from (x,y) to (ex,ey), they strike when t reaches full. A boss or a crack is never touched by the push.
 // Events: mstart {id,kind,move,x,y,t,tx?,ty?,r?} (a move is shown) and mend {id,kind,move,x,y} (it is over); daze {id,x,y,len,why} (leap, stomp, wall, armor), dazeend {id,x,y}, armorbreak {id,x,y,max}, call {id,ids}, crack {x,y,ex,ey,half,fan} (a strip strikes); hit has armor: true when the armour took it and weak: true on an open one.
-// g.log.hurts {key: hearts} (crab, leap, ray, clam, trail, ram, stomp, rocks, cracks, bubble) and g.log.hurtAt {part index: {key: hearts}}.
+// g.log.hurts {key: hearts} (touch, crab, leap, ray, clam, trail, ram, stomp, rocks, cracks, bubble) and g.log.hurtAt {part index: {key: hearts}}.
 // g.log is what the meta deeds are read from: shoved (creatures killed by the push), dares (dangerous parts cleared), streak / best (parts in a row cleared without a hit, now / most), bossHp [hearts left at each boss cleared], maxStep (the highest step of a card she ever had), maxWays (most ways at once), links [the links she ever had on]; g.secondUsed, g.secondAt.
-export const W = 16, VIEW = 12, BOSS_LEN = 13.5, EDGE_SEEN = 0.8;   // the field is W wide, the screen shows VIEW of it round the hero (g.view when a client sets it); the camera may show EDGE_SEEN beyond the side walls
+export const W = 16, VIEW = 12, ARENA = 24, BOSS_LEN = 13.5, EDGE_SEEN = 0.8;   // the field is W wide, the screen shows VIEW of it round the hero (g.view when a client sets it); the camera may show EDGE_SEEN beyond the side walls
 export const frameLeft = (x, v) => Math.max(-EDGE_SEEN, Math.min(W - v + EDGE_SEEN, x - v / 2));   // the left edge of the screen for a hero at x: the camera and the rule of what is seen both take it from here
 export const inFrame = (g, x) => { const v = Math.min(W, g.view || VIEW); if (v >= W) return true; const l = frameLeft(g.me.x, v); return x >= l && x <= l + v; };   // x is on the screen
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
-  aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8, wake: 7.5,   // nothing further than `reach` is shot or struck by the hero; a group wakes when she is nearer than `wake`
-  chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.5,   // a full charge is a run of 4.5 units close to a creature; farther from them (while any is awake) it comes at `far` of that speed
+  aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8,   // nothing further than `reach` is shot or struck by the hero
+  chargeRun: 5.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8,   // a full charge is a run of 5.5 units while any creature is out, near it or far
+  touch: 0.08, knock: 1.2, knockTime: 0.12, halt: 0.5,   // touch: how deep the bodies must overlap; she is thrown `knock` off in `knockTime`; the creature stands `halt` seconds
+  waveIn: 0.6, born: 0.9, waveNear: 4.5, waveFar: 10,   // waves: the first one after she enters; the mark on the ground before a creature is out; how near her and how far it may appear
   still: 2, bubble: 1, bubbleR: 1.15,
   slots: 4, rerolls: 2, breath: 2, spring: 2, danger: 1.25,
 };
@@ -47,17 +50,17 @@ export const KINDS = {
   boss: { hp: 110, r: 1.05, speed: 1.1 },
 };
 const C = 'crab', R = 'ray', L = 'clam';
-export const ROOMS = [   // groups of a part; hp multiplies the creatures' health; threats — how many may attack at once
-  { hp: 1.3, threats: 2, groups: [[C, C], [C, C]] },
-  { hp: 1.6, threats: 2, groups: [[R, C], [R, L], [C, C]] },
-  { hp: 1.85, threats: 2, groups: [[C, C], [C, R], [C, C, R]] },
-  { hp: 2.1, threats: 3, groups: [[C, C], [L, C, R], [R, C, C]] },
-  { hp: 1.25, threats: 2, groups: [['boss']] },
-  { hp: 2.8, threats: 3, groups: [[C, C, C], [C, C, R, L], [C, R, R]] },
-  { hp: 3.1, threats: 3, groups: [[R, C, C], [R, R, L], [C, C, R]] },
-  { hp: 3.5, threats: 3, groups: [[C, C, L, R], [C, C, R, R], [C, C, L, R]] },
-  { hp: 3.5, threats: 3, groups: [[C, C, C, C, C, R, R], [C, C, L, L, R], [C, C, C, C, L]] },
-  { hp: 5.7, threats: 3, groups: [['boss', C, C, L]] },
+export const ROOMS = [   // the waves of a part: one of the `sets` is taken by the seed; hp multiplies the creatures' health; threats — how many may attack at once. A boss hall has one wave, there from the start
+  { hp: 1.6, threats: 2, sets: [[[C, C], [C, C]], [[C, C], [C, C, C]]] },
+  { hp: 2, threats: 2, sets: [[[C, C], [R, C], [L, C]], [[C, C, C], [R, L], [C, C]]] },
+  { hp: 2.4, threats: 2, sets: [[[C, C], [C, C, R], [C, C, R]], [[C, R], [C, C, C], [L, C, C]]] },
+  { hp: 2.7, threats: 3, sets: [[[C, C, C], [L, C, R], [R, C, C]], [[R, C], [C, C, L, C], [R, R, C]]] },
+  { hp: 1.6, threats: 2, sets: [[['boss']]] },
+  { hp: 3.42, threats: 3, sets: [[[C, C, C], [C, C, R, L], [C, R, R, C]], [[R, R, C], [C, C, C, L], [C, C, R, L]]] },
+  { hp: 3.68, threats: 3, sets: [[[R, C, C], [R, R, L], [C, C, R, L]], [[C, C, C, C], [L, L, C], [R, R, C, C]]] },
+  { hp: 3.96, threats: 3, sets: [[[C, C, L, R], [C, C, R, R], [C, C, L, R, C]], [[C, C, C, R], [R, R, L, L], [C, C, C, R, R]]] },
+  { hp: 3.96, threats: 3, sets: [[[C, C, C, C, R], [C, C, L, L, R], [C, C, C, C, L]], [[C, C, C, R, R], [C, C, C, C, L], [C, C, R, R, L]]] },
+  { hp: 8.06, threats: 3, sets: [[['boss', C, C, L]]] },
 ];
 
 // ---------- the ways: six directions, four places; a card sits in a place and changes the shot, the volley, the run or the act ----------
@@ -92,7 +95,7 @@ export const POWER = {   // two numbers are for the first and the second step
   // echo: a bolt in n is doubled (and tripled at the peak); the volley comes again after a second at this share; a double of her stands where she set off; the ring strikes again
   echoEvery: [5, 2], echoFan: 0.14, echoVol: [0.8, 1.2], echoGap: 1, echoNear: 0.6, twinLife: [3, 7], twinDmg: 1, twinEvery: 0.35, twinStill: 0.4, twinCap: 2, echoAct: [0.6, 1], echoActGap: 0.6, echoWide: 1.5,
   // blood: more damage for each heart lost; the second charge of the volley (what it costs, what it does); a finishing touch on the run; the push
-  bloodDmg: [0.4, 0.6], bloodTempo: 1.5, bloodLow: 2, bloodMul: [4, 6], bloodKills: 2, bloodKill: [0.25, 0.45], bloodTouch: 0.9, bloodPush: [2, 2], pushWin: 1.5,
+  bloodDmg: [0.4, 0.6], bloodTempo: 1.5, bloodLow: 2, bloodMul: [4, 6], bloodKills: 2, bloodKill: [0.25, 0.45], bloodTouch: 1, bloodPush: [2, 2], pushWin: 1.5,
   // storm: lightning on every n-th bolt (to how many), the chill of a volley, the fire behind her, the lightning of the push
   stormEvery: [6, 2], stormJump: [3, 4], stormR: 3.5, zap: 3.2, stormFreeze: 1.3, chillNeed: [4, 2], iceBoomR: 1.6, iceBoom: 7, trailStep: 0.6, trailR: 0.5, trailBoomR: 1.1, trailBoom: 2.2, actZap: 4, actFreeze: 1.5,
   // the links
@@ -284,7 +287,7 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
     rnd: random(seed), t: 0, room: -1, rest: 0, over: '', hits: 0, events: [], own: {}, rerolls: RULES.rerolls, pick: null, dealt: {}, clean: true,
     parts: [], part: null, next: null, prize: null, want: undefined, fork: null, picks: 0, rocks: [], lo: 0, hi: 0, layout: -1, springAt: -9, id: 0,
     talis: new Set(Array.isArray(kit.talis) ? kit.talis.filter((x) => x in TALIS) : []), vows: new Set(Array.isArray(kit.vows) ? kit.vows.filter((x) => VOWS.includes(x)) : []), log: { shoved: 0, dares: 0, streak: 0, best: 0, bossHp: [], maxStep: 0, maxWays: 0, links: [], hurts: {}, hurtAt: {} }, secondUsed: false, secondAt: -9, max: RULES.hearts,
-    me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0 },
+    me: { x: W / 2, y: 0, r: 0.36, hp: RULES.hearts, safe: 0, moving: false, still: 0, shot: 0, charge: 0, queue: 0, gap: 0, dx: 0, dy: -1, vx: 0, vy: 0, knock: null },
     foes: [], bolts: [], zones: [], cracks: [], bubble: null,
     puffs: [], puffT: 0, pets: [], twins: [], echoRays: [], push: null, how: '', bombs: [], gins: [], later: [], cnt: {}, vol: null, volN: 0, kills: 0,   // cnt: the counters of the cards by place (a swap clears them)
     bow: BOWS[kit.bow] ? kit.bow : '', part2: PARTS.includes(kit.part2) ? kit.part2 : '', owe: false, soleAt: -9, by: null, act: ACTS.includes(kit.act) ? kit.act : '', actReady: false, actFill: 0, actN: 0, snare: null,
@@ -295,6 +298,7 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   if (vw(g, 'narrow')) g.rerolls = 0;   // narrow: no rerolls of the usual kind, only what `look` gives
   if (tl(g, 'look')) g.rerolls += POWER.look;
   g.part = build(g, at, sign);
+  g.wave = waveOf(g.part);
   seal(g);
   g.me.y = g.part.bottom - 2.2;
   springUp(g);
@@ -302,70 +306,84 @@ export function create(seed = 1, at = 0, sign = null, kit = {}) {   // at and si
   return g;
 }
 
-function build(g, i, sign) {   // a part above the last one: its length, rocks, gate and sleeping groups
+function build(g, i, sign) {   // a part above the last one: its length, rocks, gate and waves; a boss hall has its creatures at once
   const prev = g.parts[g.parts.length - 1], bottom = prev ? prev.top : 0, R = ROOMS[i], last = i === ROOMS.length - 1, boss = i === 4 || last;
-  const len = boss ? BOSS_LEN : 24 + Math.round(g.rnd() * 16) / 2, top = bottom - len, single = i + 1 === 4 || i + 1 === ROOMS.length - 1;
+  const len = boss ? BOSS_LEN : ARENA, top = bottom - len, single = i + 1 === 4 || i + 1 === ROOMS.length - 1;
   const p = {
     i, bottom, top, len, kind: boss ? 'boss' : 'room', sign: sign || null, rocks: [], layout: -1, mirror: false, hp: R.hp * (sign && sign.k === 'danger' ? RULES.danger : 1) * (vw(g, 'tough') ? POWER.toughMul : 1), threats: R.threats, cleared: false,
     gate: { y: top, ops: last ? [] : single ? [{ x: W / 2 }] : [{ x: W / 2 - 3 }, { x: W / 2 + 3 }], hw: single ? 1.5 : 1.1, open: false },
     back: { y: bottom, ops: prev ? prev.gate.ops : [], hw: prev ? prev.gate.hw : 0, sealed: !prev },
+    waves: [], of: 1, n: 1, waveT: 0, mesh: null,   // waves: those still to come; of / n: how many in all and how many have come
   };
   if (boss) p.rocks = [{ x: 3.6, y: top + 5, r: 0.85 }, { x: W - 3.6, y: top + 8, r: 0.85 }, { x: W / 2, y: top + 10.5, r: 0.85 }];
   else {
     let k;
     do k = Math.floor(g.rnd() * LAYOUTS.length); while (k === g.layout);
     g.layout = p.layout = k; p.mirror = g.rnd() < 0.5;
-    p.rocks = layoutRocks(k, p.mirror, bottom, g.rnd() * (len - 24));
+    p.rocks = layoutRocks(k, p.mirror, bottom);
   }
   g.parts.push(p);
-  const groups = R.groups.map((a) => [...a]);
-  if (sign && sign.k === 'danger') groups.push([...groups.reduce((b, o) => (o.length > b.length ? o : b))]);   // a danger: one group more, as big as the biggest
-  const m = boss ? null : mesh(p, 0.9), first = 7.5 + g.rnd(), end = len - 5 - g.rnd();
-  groups.forEach((kinds, k) => {
-    const d = groups.length < 2 ? first : first + (end - first) * k / (groups.length - 1) + (k && k < groups.length - 1 ? (g.rnd() - 0.5) * 2 : 0);
-    const cx = 2.5 + g.rnd() * (W - 5), cy = clamp(bottom - d, top + 4, bottom - 7.2), mine = [];
-    const made = kinds.map((kind) => {
-      const f = spawn(g, p, kind, k, boss ? null : { m, cx, cy, mine });
-      if (!boss) mine.push(f);
-      return f;
-    });
-    const A = MOVES.armor, plated = made.filter((f) => f.kind !== 'boss');   // one of a group is plated: from part 6, and in a dangerous part from part 3
-    if (plated.length && (i + 1 >= A.from || (sign && sign.k === 'danger' && i + 1 >= A.dangerFrom))) { const f = plated[Math.floor(g.rnd() * plated.length)]; f.armor = f.armorMax = A.share * f.hp; }
-  });
+  const set = R.sets[Math.floor(g.rnd() * R.sets.length)].map((a) => [...a]);
+  if (sign && sign.k === 'danger') set.push([...set.reduce((b, o) => (o.length > b.length ? o : b))]);   // a danger: one wave more, as big as the biggest
+  if (boss) plate(g, p, set[0].map((kind) => stand(g, p, spawn(g, p, kind, 1))));
+  else Object.assign(p, { waves: set, of: set.length, n: 0, waveT: RULES.waveIn });
   return p;
 }
-function spawn(g, p, kind, grp, area) {
-  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, sleep: !!area, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: K.r, x: 0, y: 0, born: 0.8, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '' };
+const waveOf = (p) => ({ n: p.n, of: p.of });
+function plate(g, p, made) {   // one of a wave is plated: from part 6, and in a dangerous part from part 3
+  const A = MOVES.armor, plated = made.filter((f) => f.kind !== 'boss');
+  if (plated.length && (p.i + 1 >= A.from || (p.sign && p.sign.k === 'danger' && p.i + 1 >= A.dangerFrom))) { const f = plated[Math.floor(g.rnd() * plated.length)]; f.armor = f.armorMax = A.share * f.hp; }
+}
+function spawn(g, p, kind, grp) {   // a creature with no place yet: stand, appear or call put it somewhere
+  const K = KINDS[kind], hp = K.hp * p.hp, f = { id: ++g.id, kind, grp, hp, max: hp, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: K.r, x: 0, y: 0, born: 0.8, bornMax: 0.8, halt: 0, act: '', t: 0, wait: 0.7 + g.rnd() * 1.4, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: g.rnd() < 0.5 ? 1 : -1, stuck: 0, n: 0, side: 0, daze: 0, armor: 0, armorMax: 0, move: '' };
   if (kind === 'boss') f.form = p.i === ROOMS.length - 1 ? 2 : 1;
-  let best = -Infinity;
-  if (!area) {   // the boss hall: the creatures stand far from the entrance and each other, the boss at the top
-    const door = { x: W / 2, y: p.bottom - 1 };
-    for (let i = 0; i < 14; i++) {
-      const x = kind === 'boss' ? W / 2 : 1 + g.rnd() * (W - 2), y = p.top + (kind === 'boss' ? 2.6 : 1.2 + g.rnd() * (BOSS_LEN * 0.6));
-      let d = Math.min(5, hyp(x - door.x, y - door.y));
-      for (const o of g.foes) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
-      for (const o of p.rocks) if (hyp(x - o.x, y - o.y) < o.r + f.r) d = -0.5;
-      if (d > best) { best = d; f.x = x; f.y = y; }
-    }
-  } else {   // a group: round its centre, on free ground the entrance gets to
-    const { m, cx, cy, mine } = area;
-    for (let i = 0; i < 14; i++) {
-      const x = clamp(cx + (g.rnd() - 0.5) * 5, 1, W - 1), y = clamp(cy + (g.rnd() - 0.5) * 3.2, p.top + 3.5, p.bottom - 7);
-      if (!m.reach[m.at(x, y)]) continue;
-      let d = 5;
-      for (const o of mine) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
-      if (d > best) { best = d; f.x = x; f.y = y; }
-    }
-    if (best === -Infinity) {   // no try fell on free ground: the nearest free point
-      f.x = cx; f.y = cy;
-      for (let c = 0, near = Infinity; c < m.reach.length; c++) {
-        const x = (c % m.w) * m.s, y = p.top + Math.floor(c / m.w) * m.s, d = hyp(x - cx, y - cy);
-        if (m.reach[c] && d < near) { near = d; f.x = x; f.y = y; }
-      }
-    }
-  }
   g.foes.push(f);
   return f;
+}
+function stand(g, p, f) {   // the boss hall: the creatures stand far from the entrance and each other, the boss at the top
+  const door = { x: W / 2, y: p.bottom - 1 };
+  let best = -Infinity, at = null;
+  for (let i = 0; i < 14; i++) {
+    const x = f.kind === 'boss' ? W / 2 : 1 + g.rnd() * (W - 2), y = p.top + (f.kind === 'boss' ? 2.6 : 1.2 + g.rnd() * (BOSS_LEN * 0.6));
+    let d = Math.min(5, hyp(x - door.x, y - door.y));
+    for (const o of g.foes) if (o !== f && (o.x || o.y)) d = Math.min(d, hyp(x - o.x, y - o.y) * 1.4);
+    for (const o of p.rocks) if (hyp(x - o.x, y - o.y) < o.r + f.r) d = -0.5;
+    if (d > best) { best = d; at = { x, y }; }
+  }
+  return Object.assign(f, at);
+}
+function appear(g, p, f, shown, near) {   // a place for a creature of a wave: on ground the entrance gets to, neither at her nor too far; `shown` — on the screen; a flower stands farther off
+  const m = g.me, n = p.mesh || (p.mesh = mesh(p, 0.9)), far = f.kind === 'clam', from = near || (far ? RULES.waveNear + 2.5 : RULES.waveNear);
+  const free = (x, y) => x >= 1 && x <= W - 1 && y >= p.top + 1.2 && y <= p.bottom - 1 && n.reach[n.at(x, y)];
+  let best = -Infinity, at = null;
+  for (let i = 0; i < 60; i++) {
+    const a = g.rnd() * TAU, l = from + g.rnd() * (RULES.waveFar - from), x = m.x + Math.cos(a) * l, y = m.y + Math.sin(a) * l;
+    if (!free(x, y) || (shown && !(inFrame(g, x) && y > m.y - 8 && y < m.y + 5.5))) continue;
+    let d = 3;
+    for (const o of g.foes) if (o !== f) d = Math.min(d, hyp(x - o.x, y - o.y));
+    const v = d + g.rnd() + (far ? l * 0.3 : 0);
+    if (v > best) { best = v; at = { x, y }; }
+  }
+  if (!at && shown) return appear(g, p, f, from > RULES.waveNear, RULES.waveNear);   // no room on the screen that far: nearer, and only then off it
+  if (!at) {   // no try fell on free ground: the free point nearest to her that is not at her
+    let near = Infinity;
+    for (let c = 0; c < n.reach.length; c++) {
+      const x = (c % n.w) * n.s, y = p.top + Math.floor(c / n.w) * n.s, d = hyp(x - m.x, y - m.y);
+      if (n.reach[c] && d >= RULES.waveNear && d < near && free(x, y)) { near = d; at = { x, y }; }
+    }
+  }
+  return Object.assign(f, at || { x: W / 2, y: p.top + 3 });
+}
+function wave(g) {   // the next wave shows its marks on the ground
+  const p = g.part, kinds = p.waves.shift();
+  p.n++;
+  const made = kinds.map((kind, i) => {
+    const f = appear(g, p, spawn(g, p, kind, p.n), i < Math.ceil(kinds.length / 2));
+    f.born = f.bornMax = RULES.born;
+    return f;
+  });
+  plate(g, p, made);
+  g.wave = waveOf(p); g.events.push({ k: 'wave', ...g.wave });
 }
 
 function out(g, o, r) {   // out of the walls and the rocks
@@ -413,7 +431,8 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
   g.part = p; g.next = null; p.back.sealed = true; g.room = p.i; g.clean = true;
   g.parts = g.parts.filter((o) => o.i >= p.i - 1);
   g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.later = []; g.snare = null; g.twins = []; g.echoRays = [];
-  Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0, over: 0 });
+  Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0, over: 0, knock: null });
+  g.wave = waveOf(p);
   springUp(g);
   if (g.act) { g.actReady = true; g.actFill = 1; g.actN = 0; g.events.push({ k: 'actready' }); }   // the act is ready at the start of every part
   seal(g); g.events.push({ k: 'seal', y: p.bottom }, { k: 'room', n: p.i });
@@ -421,7 +440,8 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
 function progress(g, dt) {
   const p = g.part, m = g.me, last = p.i === ROOMS.length - 1;
   if (!p.cleared) {
-    if (g.foes.length) return;
+    if (p.waves.length && g.foes.length <= 1 && (p.waveT -= dt) <= 0) wave(g);   // one or nobody left: the next wave
+    if (g.foes.length || p.waves.length) return;
     p.cleared = true; g.zones = []; g.cracks = []; g.bubble = null; g.events.push({ k: 'clear' });
     const L = g.log;
     if (p.kind === 'boss') L.bossHp.push(g.me.hp);
@@ -472,7 +492,7 @@ function second(g) {   // the second chance, once: two hearts, a moment of safet
   m.hp = Math.min(g.max, POWER.secondHearts); m.safe = Math.max(m.safe, POWER.secondSafe);
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
-    if (f.hp <= 0 || f.born > 0 || f.sleep || f.kind === 'boss' || d >= R + f.r) continue;
+    if (f.hp <= 0 || f.born > 0 || f.kind === 'boss' || d >= R + f.r) continue;
     calm(g, f);
     f.shove = { ux: d > 0.01 ? (f.x - m.x) / d : 0, uy: d > 0.01 ? (f.y - m.y) / d : -1, left: POWER.pushDist, soft: true };
   }
@@ -480,7 +500,7 @@ function second(g) {   // the second chance, once: two hearts, a moment of safet
 }
 function lostHeart(g, how) {   // a heart is gone (a blow, or paid by the hero); blood listens, and the wrath link strikes every creature in reach
   emit(g, 'hurt', how);
-  if (linked(g, 'wrath')) for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && !f.sleep && seen(g, f)) zap(g, f, POWER.wrath, g.me);
+  if (linked(g, 'wrath')) for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && seen(g, f)) zap(g, f, POWER.wrath, g.me);
 }
 function give(g) {   // the hero pays a heart (never the last one)
   const m = g.me;
@@ -491,7 +511,6 @@ function give(g) {   // the hero pays a heart (never the last one)
 }
 export function hit(g, f, dmg, how) {
   if (f.born > 0 || f.hp <= 0) return;
-  if (f.sleep) wake(g, f.grp);   // a wound wakes the whole group
   const open = f.stuck > 0 || f.daze > 0;
   if (f.kind === 'boss') dmg *= open ? 1.6 : 0.6;   // the shell: strike while it is stuck in the wall
   else if (f.daze > 0) dmg *= MOVES.open;   // open: after a leap, a stomp, a blow on the wall
@@ -534,17 +553,16 @@ function die(g, f) {
   onKill(g, f);
 }
 function shards(g, f) {   // a creature killed by a bolt or a volley throws shards at the nearest others; they are copies and kill without shards
-  const to = near(g, f.x, f.y, POWER.shardR, f).filter((o) => !o.sleep).slice(0, POWER.shardN);
+  const to = near(g, f.x, f.y, POWER.shardR, f).slice(0, POWER.shardN);
   if (!to.length) return;
   g.events.push({ k: 'shard', x: f.x, y: f.y });
   for (const o of to) shoot(g, o, POWER.shardDmg, false, 0, { from: { x: f.x, y: f.y }, copy: true });
 }
 function slay(g, f, how = 'exec') {   // an execution: the creature dies; the boss is not executed, it takes a full plain volley instead
   if (f.hp <= 0 || f.born > 0) return;
-  if (f.armor > 0) { if (f.sleep) wake(g, f.grp); g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y }); shatter(g, f); return; }   // the armour first, not through it
+  if (f.armor > 0) { g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y }); shatter(g, f); return; }   // the armour first, not through it
   g.events.push({ k: 'exec', id: f.id, x: f.x, y: f.y });
   if (f.kind === 'boss') { hit(g, f, RULES.volleyDmg * RULES.volley, how); return; }
-  if (f.sleep) wake(g, f.grp);
   g.dealt[how] = (g.dealt[how] || 0) + f.hp; f.hp = 0; f.slain = true; g.how = how;
   die(g, f);
 }
@@ -554,13 +572,7 @@ function mark(g, f, t) {
   g.events.push({ k: 'mark', id: f.id, x: f.x, y: f.y });
 }
 export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach && inFrame(g, f.x);   // nothing further than `reach`, or off the sides of the screen, is shot, struck or zapped
-function wake(g, grp) {
-  const ids = g.foes.filter((f) => f.grp === grp && f.sleep);
-  if (!ids.length) return;
-  for (const f of ids) f.sleep = false;
-  g.events.push({ k: 'wake', n: grp, ids: ids.map((f) => f.id), x: ids[0].x, y: ids[0].y });
-}
-export const awake = (g) => g.foes.some((f) => !f.sleep);
+export const awake = (g) => g.foes.some((f) => f.born <= 0);   // a creature is out (a mark on the ground is not one yet)
 export function targets(g) {
   const m = g.me;
   return g.foes.filter((f) => f.born <= 0 && f.hp > 0 && seen(g, f) && clear(g, m.x, m.y, f.x, f.y))
@@ -720,7 +732,7 @@ const CARDS = {   // way → place → events
     },
     run: {   // a bomb every few units of a run near creatures; the peak: shrapnel
       run(g, s, ev, way) {
-        if (ev !== 'go' || !g.foes.some((f) => !f.sleep && f.born <= 0 && hyp(f.x - g.me.x, f.y - g.me.y) < POWER.runNear)) return;
+        if (ev !== 'go' || !g.foes.some((f) => f.born <= 0 && hyp(f.x - g.me.x, f.y - g.me.y) < POWER.runNear)) return;
         g.cnt.runBomb = (g.cnt.runBomb || 0) + way;
         if (g.cnt.runBomb >= lv(POWER.runBomb, s)) { g.cnt.runBomb = 0; plant(g, g.me.x, g.me.y, s, { frag: s >= 3 }); }
       },
@@ -780,7 +792,7 @@ const CARDS = {   // way → place → events
         if (ev !== 'go') return;
         const m = g.me, lim = lv(POWER.bloodKill, s);
         for (const f of [...g.foes]) {
-          if (f.hp <= 0 || f.born > 0 || f.sleep || f.hp / f.max >= lim || hyp(f.x - m.x, f.y - m.y) - f.r >= POWER.bloodTouch) continue;
+          if (f.hp <= 0 || f.born > 0 || f.hp / f.max >= lim || hyp(f.x - m.x, f.y - m.y) - f.r >= POWER.bloodTouch) continue;
           if (f.kind === 'boss') { if (g.t - (g.cnt.bossCut === undefined ? -9 : g.cnt.bossCut) < 1.5) continue; g.cnt.bossCut = g.t; }
           slay(g, f, 'cut');
           if (s >= 3) m.charge = 1;
@@ -835,7 +847,7 @@ function pack(g, dt) {   // the fireflies and the wolves: round the hero, off to
     const wolf = p.kind === 'wolf', run = p.src === 'run';
     let prey = p.to && p.to.hp > 0 && p.to.born <= 0 ? p.to : null;
     if (!prey || hound) {   // with `houndmark` the marked one comes first
-      const c = near(g, run ? m.x : p.x, run ? m.y : p.y, run ? POWER.runFlyR : 99).filter((f) => !f.sleep && seen(g, f));
+      const c = near(g, run ? m.x : p.x, run ? m.y : p.y, run ? POWER.runFlyR : 99).filter((f) => seen(g, f));
       prey = (hound && c.find((f) => f.mark > 0)) || prey || c[0] || null;
     }
     const w = g.t * 2 + i / g.pets.length * TAU, o = wolf ? 1.6 : POWER.flyOrbit, to = prey || { x: m.x + Math.cos(w) * o, y: m.y + Math.sin(w) * o };
@@ -852,7 +864,7 @@ function pack(g, dt) {   // the fireflies and the wolves: round the hero, off to
 function bombs(g, dt) {
   for (const b of g.bombs) {
     b.t += dt;
-    if (b.pull) for (const f of near(g, b.x, b.y, POWER.pullR)) if (f.kind !== 'boss' && f.act !== 'go' && !f.sleep) {
+    if (b.pull) for (const f of near(g, b.x, b.y, POWER.pullR)) if (f.kind !== 'boss' && f.act !== 'go') {
       const d = hyp(b.x - f.x, b.y - f.y) || 1, v = Math.min(d, POWER.pull * dt);
       f.x += (b.x - f.x) / d * v; f.y += (b.y - f.y) / d * v; out(g, f, f.r);
     }
@@ -867,10 +879,10 @@ function bombs(g, dt) {
   }
   g.bombs = g.bombs.filter((b) => !b.done);
 }
-function gins(g, dt) {   // a gin: the first awake creature on it stands for a while and is wounded
+function gins(g, dt) {   // a gin: the first creature on it stands for a while and is wounded
   for (const k of g.gins) {
     if ((k.t += dt) >= POWER.ginLife) { k.done = true; continue; }
-    const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && !o.sleep && !o.air && hyp(o.x - k.x, o.y - k.y) < POWER.ginR + o.r);
+    const f = g.foes.find((o) => o.hp > 0 && o.born <= 0 && !o.air && hyp(o.x - k.x, o.y - k.y) < POWER.ginR + o.r);
     if (!f) continue;
     k.done = true; g.events.push({ k: 'ginsnap', x: k.x, y: k.y });
     const snap = () => {
@@ -907,7 +919,7 @@ function twins(g, dt) {   // the double of echo's run: stands where she set off 
   g.twins = g.twins.filter((w) => (w.t += dt) < w.life);
   for (const w of g.twins) {
     if ((w.cd -= dt) > 0) continue;
-    const t = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && inFrame(g, f.x) && hyp(f.x - w.x, f.y - w.y) <= RULES.reach && clear(g, w.x, w.y, f.x, f.y)).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
+    const t = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && inFrame(g, f.x) && hyp(f.x - w.x, f.y - w.y) <= RULES.reach && clear(g, w.x, w.y, f.x, f.y)).sort((a, b) => hyp(a.x - w.x, a.y - w.y) - hyp(b.x - w.x, b.y - w.y))[0];
     if (t) { w.cd = POWER.twinEvery; shoot(g, t, RULES.dmg * POWER.twinDmg, false, 0, { from: w, copy: true }); }
   }
 }
@@ -922,14 +934,14 @@ function released(g, full) {   // the volley is let go; without a volley (stride
   m.brace = 0;
   if (full && g.part2 === 'weight') weight(g);
   if (full && g.part2 === 'double' && hasVolley(g.bow)) { vol.mul = (vol.mul || 1) * POWER.doubleMul; later(g, POWER.doubleGap, () => replay(g, vol, 1)); }   // two volleys of 65%: the second is a copy
-  if (full && g.bow && !BOWS[g.bow].volley) for (const f of near(g, m.x, m.y, POWER.near).filter((o) => !o.sleep)) onVolleyHit(g, f, vol);
+  if (full && g.bow && !BOWS[g.bow].volley) for (const f of near(g, m.x, m.y, POWER.near)) onVolleyHit(g, f, vol);
 }
 function weight(g) {   // the counterweight: those close are thrown off a little (not the boss), whatever they were doing
   const m = g.me, R = POWER.weightR;
   g.events.push({ k: 'weight', x: m.x, y: m.y, r: R });
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
-    if (f.hp <= 0 || f.born > 0 || f.sleep || f.kind === 'boss' || d >= R + f.r) continue;
+    if (f.hp <= 0 || f.born > 0 || f.kind === 'boss' || d >= R + f.r) continue;
     calm(g, f);
     f.shove = { ux: d > 0.01 ? (f.x - m.x) / d : 0, uy: d > 0.01 ? (f.y - m.y) / d : -1, left: POWER.weightDist, soft: true };
   }
@@ -948,7 +960,7 @@ export function act(g) {   // the screen calls it; true when it went off
   g.events.push({ k: 'act', id: g.act, x: m.x, y: m.y, r: R });
   for (const f of g.foes) {
     const d = hyp(f.x - m.x, f.y - m.y);
-    if (f.hp <= 0 || f.born > 0 || f.sleep || d >= R + f.r) continue;
+    if (f.hp <= 0 || f.born > 0 || d >= R + f.r) continue;
     hit(g, f, POWER.pushDmg, 'push');
     if (f.hp <= 0) continue;
     struck.push(f);
@@ -989,7 +1001,7 @@ function trap(g, dt) {   // the snare: the ray is drawn for a moment; then the f
 function sprung(g, s, dt) {   // true when the ray is gone
   if ((s.t += dt) >= POWER.snareLife) { if (!s.copy) g.events.push({ k: 'snareend' }); return true; }
   if (!s.armed) { if (s.t < POWER.snareArm) return false; s.armed = true; g.events.push({ k: 'snarearm', copy: !!s.copy }); }
-  const on = g.foes.filter((f) => f.hp > 0 && f.born <= 0 && !f.sleep && !f.air && segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide)
+  const on = g.foes.filter((f) => f.hp > 0 && f.born <= 0 && !f.air && segDist(f.x, f.y, s.ax, s.ay, s.bx, s.by) < f.r + POWER.snareWide)
     .sort((a, b) => hyp(a.x - s.ax, a.y - s.ay) - hyp(b.x - s.ax, b.y - s.ay));
   if (!on.length) return false;
   g.events.push({ k: 'trip', x: on[0].x, y: on[0].y, ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, copy: !!s.copy });
@@ -1009,7 +1021,7 @@ function ray(g, o, t, vol, k, copy) {   // the snare's ray from a point to a cre
 }
 function replay(g, vol, k, from) {   // the echo of a volley: the same shape from a point at a share of the strength; what it makes is a copy
   const m = g.me, o = from || m, cv = { id: ++g.volN, full: true, copy: true, slain: new Set(), mul: vol.mul, n: vol.n, sum: vol.sum, kills: 0 };
-  const live = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && !f.sleep && inFrame(g, f.x) && hyp(f.x - o.x, f.y - o.y) <= RULES.reach && clear(g, o.x, o.y, f.x, f.y))
+  const live = g.foes.filter((f) => f.born <= 0 && f.hp > 0 && inFrame(g, f.x) && hyp(f.x - o.x, f.y - o.y) <= RULES.reach && clear(g, o.x, o.y, f.x, f.y))
     .sort((a, b) => hyp(a.x - o.x, a.y - o.y) - hyp(b.x - o.x, b.y - o.y));
   const opt = { vol: cv, copy: true, from: o === m ? undefined : o };
   g.events.push({ k: 'echo', x: o.x, y: o.y });
@@ -1026,7 +1038,7 @@ function replay(g, vol, k, from) {   // the echo of a volley: the same shape fro
 function echoRing(g, k, wide) {   // the echo of the push: a ring that only strikes
   const m = g.me, R = POWER.push * wide;
   g.events.push({ k: 'act', id: g.act, x: m.x, y: m.y, r: R, copy: true });
-  for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && !f.sleep && hyp(f.x - m.x, f.y - m.y) < R + f.r) hit(g, f, POWER.pushDmg * k, 'push');
+  for (const f of [...g.foes]) if (f.hp > 0 && f.born <= 0 && hyp(f.x - m.x, f.y - m.y) < R + f.r) hit(g, f, POWER.pushDmg * k, 'push');
 }
 function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the shuttle's out and back
   const m = g.me, x = b.x, y = b.y;
@@ -1048,12 +1060,34 @@ function flight(g, b, dt) {   // a bolt that goes through: the needle's, and the
   if (b.shuttle) { b.back = true; b.seen = new Set(); g.events.push({ k: 'back', x: b.x, y: b.y }); } else b.done = true;
 }
 
+// ---------- the touch: a creature's body costs a heart ----------
+export const solid = (f) => f.hp > 0 && f.born <= 0 && !f.air && !(f.daze > 0) && !(f.stun > 0) && !(f.ice > 0) && !(f.stuck > 0) && !f.shove;   // one that can be bumped into: out, on the ground, on its feet
+function touch(g) {
+  const m = g.me;
+  const f = g.foes.find((o) => solid(o) && o.act !== 'go' && hyp(o.x - m.x, o.y - m.y) < o.r + m.r - RULES.touch);   // a dash has its own blow
+  if (!f || !hurtMe(g, 'touch')) return;   // still safe after a blow: she runs through, so as not to be stuck
+  const d = hyp(m.x - f.x, m.y - f.y);
+  m.knock = { ux: d > 0.01 ? (m.x - f.x) / d : -m.dx, uy: d > 0.01 ? (m.y - f.y) / d : -m.dy, left: RULES.knock };
+  f.halt = RULES.halt;
+}
+function slide(g, dt) {   // the throw: a rock, a wall or a gate stops it
+  const m = g.me, s = m.knock;
+  let go = Math.min(s.left, RULES.knock / RULES.knockTime * dt);
+  while (go > 1e-9) {
+    const q = Math.min(go, 0.1), x = m.x + s.ux * q, y = m.y + s.uy * q;
+    if (x < m.r || x > W - m.r || y < g.lo + m.r || y > g.hi - m.r || g.rocks.some((k) => hyp(k.x - x, k.y - y) < k.r + m.r)) { s.left = 0; break; }
+    m.x = x; m.y = y; go -= q; s.left -= q;
+  }
+  if (s.left <= 1e-6) m.knock = null;
+}
+
 // ---------- the diver ----------
 function diver(g, dx, dy, dt) {
   const m = g.me, l = hyp(dx, dy);
   const v = RULES.speed, k = Math.min(1, dt * 6);   // k: the running speed, smoothed
   m.vx += ((l ? dx / l * v : 0) - m.vx) * k; m.vy += ((l ? dy / l * v : 0) - m.vy) * k;
   m.safe = Math.max(0, m.safe - dt); m.cloak = Math.max(0, m.cloak - dt);
+  if (m.knock) { slide(g, dt); return; }   // thrown off a creature: for that moment the finger does nothing
   if (l > 0) {
     const x = m.x, y = m.y;
     if (!m.moving) {
@@ -1064,9 +1098,7 @@ function diver(g, dx, dy, dt) {
     m.x += m.dx * v * dt; m.y += m.dy * v * dt;
     out(g, m, m.r);
     const was = m.charge, way = hyp(m.x - x, m.y - y);   // rubbing against a wall charges nothing
-    const live = g.foes.filter((f) => f.born <= 0 && !f.sleep);   // creatures that sleep, or none at all, charge nothing
-    m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
-    const pace = live.length ? (m.close ? 1 : RULES.far) : 0;   // close: at once; farther: at `far`; nothing awake: none
+    const pace = awake(g) ? 1 : 0;   // while a creature is out, near or far; with none, nothing
     m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * pace * (g.part2 === 'crank' ? POWER.crankMul : 1) * (g.bow && !BOWS[g.bow].volley ? POWER.bareRun : 1));   // a bow without a volley turns every full charge into the act: its charge is slower
     if (m.charge >= 1 && pace && has(g, 'volley', 'blood')) m.over = Math.min(1, m.over + way / RULES.chargeRun * pace);   // blood: a second charge on top of the full one
     if (was >= 1 && pace && g.part2 === 'brace' && hasVolley(g.bow)) m.brace = Math.min(1, m.brace + way / RULES.chargeRun * pace);   // brace: a run past a full charge keeps adding
@@ -1161,7 +1193,7 @@ function walk(g, f, x, y, dt, k = 1) {   // straight to the point; a rock in the
 }
 export const SECTOR = { r: 2.1, half: 0.75 };   // the crab's claw
 export const MOVES = {   // the new attacks, one number each so that the balance can turn them; `from`: the part (counted from one) they come in
-  floor: 0.45, open: 1.5,                                                                  // no new wind-up is shorter (with `fast` too); what an open creature takes more
+  floor: 0.45, open: 1.5, club: 1.35, rest: { crab: 0.9, ray: 2.1, clam: 2.7 },   // rest: the pause after an attack                                                                  // no new wind-up is shorter (with `fast` too); what an open creature takes more
   leap: { from: 3, near: 2.6, far: 5, chance: 0.4, wind: 0.8, aim: 0.45, r: 1.2, fly: 0.35, open: 0.9 },   // the mushroom: a try once an approach; the place is fixed `aim` seconds ahead of her at the start
   rush: { from: 4, daze: 1.0 }, again: { from: 6, wind: 0.5, aim: 0.5 },                      // the boar: a dash into a wall or a rock stuns it; from `again.from` a dash that met nothing is made once more
   trail: { from: 3, n: 3, step: 0.25, gap: 1.9, wind: 0.85, r: 1.15, aim: 0.7 },             // the flower: every other time three circles in a line to her, on her and behind her
@@ -1201,11 +1233,11 @@ function creature(g, f, dt) {
   const m = g.me, d = hyp(m.x - f.x, m.y - f.y), K = KINDS[f.kind], part = g.part.i + 1;
   f.flash = Math.max(0, f.flash - dt);
   if (f.born > 0) { f.born -= dt; return; }
-  if (f.sleep) return;
   if (f.stun > 0) { f.stun -= dt; return; }
   if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
+  if (f.halt > 0) { f.halt -= dt; return; }   // it has just been bumped into
   f.wait -= dt;
   const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || inFrame(g, f.x)), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
   const fast = vw(g, 'fast') ? POWER.fastMul : 1;
@@ -1218,7 +1250,7 @@ function creature(g, f, dt) {
     if (f.act === 'wind') {
       if (f.t > 0) return;
       if (f.move === 'leap') { f.act = 'go'; f.air = true; f.fly = MOVES.leap.fly; f.sx = f.x; f.sy = f.y; g.events.push({ k: 'leap', id: f.id, x: f.x, y: f.y, tx: f.tx, ty: f.ty, t: f.fly }); return; }
-      g.events.push({ k: 'snap', x: f.x, y: f.y, a: f.a }); if (inSector(f, m)) hurtMe(g, 'crab'); f.act = ''; f.wait = 0.9; f.hop = undefined;
+      g.events.push({ k: 'snap', x: f.x, y: f.y, a: f.a }); if (inSector(f, m)) hurtMe(g, 'crab'); f.act = ''; f.wait = MOVES.rest.crab; f.hop = undefined;
       return;
     }
     if (f.act === 'go') {   // in the air: straight to the place, over the rocks
@@ -1226,7 +1258,7 @@ function creature(g, f, dt) {
       const k = clamp(1 - f.fly / MOVES.leap.fly, 0, 1);
       f.x = f.sx + (f.tx - f.sx) * k; f.y = f.sy + (f.ty - f.sy) * k;
       if (f.fly > 0) return;
-      f.x = f.tx; f.y = f.ty; f.air = false; f.act = ''; f.move = ''; f.wait = 0.9; f.hop = undefined;
+      f.x = f.tx; f.y = f.ty; f.air = false; f.act = ''; f.move = ''; f.wait = MOVES.rest.crab; f.hop = undefined;
       if (hyp(m.x - f.x, m.y - f.y) < MOVES.leap.r) hurtMe(g, 'leap');
       daze(g, f, MOVES.leap.open, 'leap'); end('leap');
       return;
@@ -1241,7 +1273,7 @@ function creature(g, f, dt) {
       }
     }
     if (d < 1.7 && ready) { f.a = Math.atan2(m.y - f.y, m.x - f.x); wind(0.6); return; }
-    if (d > 1.1) { const to = ahead(g, Math.min(0.9, d / 5)); walk(g, f, to.x, to.y, dt); }
+    if (d > MOVES.club) { const to = ahead(g, Math.min(0.9, d / 5)); walk(g, f, to.x, to.y, dt); }   // the mushroom comes to the length of its club, not into her
   } else if (f.kind === 'ray') {
     if (f.act === 'wind') { if (f.t <= 0) { f.act = 'go'; f.left = dashEnd(g, f, 7.5); f.blocked = f.left < 7.5 - 1e-6; g.events.push({ k: 'dash', x: f.x }); } return; }
     if (f.act === 'go') {
@@ -1249,13 +1281,13 @@ function creature(g, f, dt) {
       if (f.left > 0) return;
       f.act = '';
       const again = f.move === 'redash';
-      if (f.blocked && part >= MOVES.rush.from) { f.move = ''; f.wait = 1.8 + g.rnd(); daze(g, f, MOVES.rush.daze, 'wall'); if (again) end('redash'); return; }   // it ran into a wall or a rock: stunned
+      if (f.blocked && part >= MOVES.rush.from) { f.move = ''; f.wait = MOVES.rest.ray + g.rnd(); daze(g, f, MOVES.rush.daze, 'wall'); if (again) end('redash'); return; }   // it ran into a wall or a rock: stunned
       if (!f.blocked && !again && part >= MOVES.again.from && inView) {   // it met nothing: once more, aimed anew
         const to = ahead(g, MOVES.again.aim); f.a = Math.atan2(to.y - f.y, to.x - f.x);
         wind(MOVES.again.wind, 'redash'); start('redash');
         return;
       }
-      f.move = ''; f.wait = 1.8 + g.rnd();
+      f.move = ''; f.wait = MOVES.rest.ray + g.rnd();
       if (again) end('redash');
       return;
     }
@@ -1269,12 +1301,12 @@ function creature(g, f, dt) {
       if (part >= MOVES.trail.from && f.n++ % 2 === 1) {   // every other time: three circles in a line to her
         const T = MOVES.trail, to = ahead(g, T.aim), dd = hyp(to.x - f.x, to.y - f.y), a = Math.atan2(to.y - f.y, to.x - f.x);
         f.cast = [Math.max(0.9, dd - T.gap), dd, dd + T.gap].slice(0, T.n).map((l, i) => ({ at: i * T.step, x: clamp(f.x + Math.cos(a) * l, 0.3, W - 0.3), y: clamp(f.y + Math.sin(a) * l, g.lo + 0.3, g.hi - 0.3) }));
-        f.move = 'trail'; f.t = 0; f.wait = 2.3 + g.rnd(); f.flash = 0.08; f.full = Math.max(MOVES.floor, T.wind * fast); f.set = ++g.id;
+        f.move = 'trail'; f.t = 0; f.wait = MOVES.rest.clam + g.rnd(); f.flash = 0.08; f.full = Math.max(MOVES.floor, T.wind * fast); f.set = ++g.id;
         g.events.push({ k: 'wind', kind: 'clam', x: f.x }); start('trail', { tx: f.cast[1].x, ty: f.cast[1].y, r: T.r });
         trail(g, f);
         return;
       }
-      for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = 2.3 + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x });
+      for (const t of g.part.i > 4 ? [0.35, 0.95] : [0.7]) g.zones.push({ ...ahead(g, t), r: 1.15, t: 0, full: (0.75 + t * 0.3) * fast }); f.wait = MOVES.rest.clam + g.rnd(); f.flash = 0.08; g.events.push({ k: 'wind', kind: 'clam', x: f.x });
     }
   } else boss(g, f, dt, { d, part, ready, inView, fast, wind, start, end });
 }
@@ -1375,9 +1407,9 @@ function call(g, f, wind, start) {   // the mushrooms are called: they grow near
   wind(C.wind, 'call');
   const base = Math.atan2(m.y - f.y, m.x - f.x);
   for (let i = 0; i < n; i++) {
-    const c = spawn(g, g.part, 'crab', f.grp, null), a = base + (i ? -1 : 1) * 1.6;
+    const c = spawn(g, g.part, 'crab', f.grp), a = base + (i ? -1 : 1) * 1.6;
     c.x = f.x + Math.cos(a) * 2.4; c.y = f.y + Math.sin(a) * 2.4; free(g, c, c.r);
-    c.born = f.full + C.grow; c.wait = 0.7 + g.rnd() * 0.7; ids.push(c.id);
+    c.born = c.bornMax = f.full + C.grow; c.wait = 0.7 + g.rnd() * 0.7; ids.push(c.id);
   }
   g.events.push({ k: 'call', id: f.id, ids }); start('call', { ids });
 }
@@ -1392,7 +1424,6 @@ function dash(g, f, v, dt, wide) {
 export function step(g, dx, dy, dt) {
   if (g.over || g.pick) return;
   g.t += dt;
-  for (const f of g.foes) if (f.sleep && hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.wake && inFrame(g, f.x)) wake(g, f.grp);
   diver(g, dx, dy, dt);
   powers(g, dt);
   shoves(g, dt);
@@ -1404,6 +1435,7 @@ export function step(g, dx, dy, dt) {
     }
     out(g, f, f.r);
   }
+  touch(g);
   for (const z of g.zones) if ((z.t += dt) >= z.full) {
     z.done = true; g.events.push({ k: 'pop', x: z.x, y: z.y, r: z.r });
     if (z.rev) blast(g, z.x, z.y, z.r, POWER.pushTurn, 'push');   // turned by the push: it bursts on the creatures
@@ -1437,7 +1469,7 @@ export function step(g, dx, dy, dt) {
 }
 
 // ---------- players for the checks: stand, circle (runs round and stops on a clock), flee (runs back to the entrance on a clock),
-// play (looks at the attacks, goes to the next group, the prize and the passage it likes) ----------
+// play (looks at the attacks, keeps off the bodies, waits for the waves, goes to the prize and the passage it likes) ----------
 export function danger(g, x, y) {
   const o = { x, y, r: g.me.r };
   let d = 0;
@@ -1445,7 +1477,9 @@ export function danger(g, x, y) {
   for (const c of g.cracks) d += Math.max(0, c.half + 0.65 - segDist(x, y, c.x, c.y, c.ex, c.ey)) * 3;
   if (g.bubble) d += Math.max(0, RULES.bubbleR + 0.3 - hyp(x - g.bubble.x, y - g.bubble.y)) * 3;
   for (const f of g.foes) {
-    if (f.ice > 0.4 || f.sleep) continue;
+    if (f.born > 0) { d += Math.max(0, f.r + o.r + 0.2 - hyp(x - f.x, y - f.y)) * 2; continue; }   // a mark: she is not to stand on it
+    if (g.me.safe <= 0.2 && solid(f)) d += Math.max(0, f.r + o.r + 0.4 - hyp(x - f.x, y - f.y)) * 3;   // the body
+    if (f.ice > 0.4) continue;
     if (f.move === 'leap') { if (f.act) d += Math.max(0, MOVES.leap.r + 0.3 - hyp(x - f.tx, y - f.ty)) * 3; continue; }   // the place she is shown
     if (f.move && f.move !== 'ram' && f.move !== 'chain' && f.move !== 'redash') continue;   // the rest are circles and strips: counted above
     if (f.kind === 'crab' && f.act === 'wind' && inSector(f, { ...o, r: 0.8 })) d += 3 - hyp(x - f.x, y - f.y);
@@ -1455,6 +1489,16 @@ export function danger(g, x, y) {
     }
   }
   return d;
+}
+// the bodies a straight run from her to q would go through (none while she is safe; running away from one is free)
+export function through(g, q) {
+  const m = g.me;
+  if (m.safe > 0.3) return 0;
+  return g.foes.reduce((n, f) => {
+    if (!solid(f)) return n;
+    const d = segDist(f.x, f.y, m.x, m.y, q.x, q.y);
+    return n + (d < f.r + m.r + 0.2 && d < hyp(f.x - m.x, f.y - m.y) - 0.05 ? 1 : 0);
+  }, 0);
 }
 // the way round the rocks: a grid of the part, the steps to a goal from each point of it, and a walk down them
 const NAV = new WeakMap();
@@ -1518,7 +1562,7 @@ function route(g, n, d, m) {   // the farthest point of the way down the field t
 }
 // what each bow wants from the next place to stop at: the needle a line of two, the shuttle the far side of the pack, the shot a creature at arm's length
 function taste(g, bow, q) {
-  const m = g.me, live = g.foes.filter((o) => !o.sleep && o.born <= 0).sort((a, b) => hyp(a.x - q.x, a.y - q.y) - hyp(b.x - q.x, b.y - q.y));
+  const m = g.me, live = g.foes.filter((o) => o.born <= 0).sort((a, b) => hyp(a.x - q.x, a.y - q.y) - hyp(b.x - q.x, b.y - q.y));
   if (!live.length) return 0;
   const t = live[0], d = hyp(t.x - q.x, t.y - q.y) || 1;
   if (bow === 'needle') {
@@ -1535,9 +1579,9 @@ function taste(g, bow, q) {
 // the act, pressed the way a player does: when two creatures are at her or a boss, a pop is about to burst, or she is nearly down
 export function reflex(g) {
   if (!g.actReady) return;
-  const m = g.me, R = POWER.push, n = g.foes.filter((f) => !f.sleep && f.born <= 0 && hyp(f.x - m.x, f.y - m.y) < R - 0.3).length;
+  const m = g.me, R = POWER.push, n = g.foes.filter((f) => f.born <= 0 && hyp(f.x - m.x, f.y - m.y) < R - 0.3).length;
   const pop = g.zones.some((z) => !z.rev && z.full - z.t < 0.6 && hyp(z.x - m.x, z.y - m.y) < R);
-  if (n >= 2 || (n >= 1 && m.hp <= 2) || pop || g.foes.some((f) => f.kind === 'boss' && !f.sleep && hyp(f.x - m.x, f.y - m.y) < 3.2)) act(g);
+  if (n >= 2 || (n >= 1 && m.hp <= 2) || pop || g.foes.some((f) => f.kind === 'boss' && hyp(f.x - m.x, f.y - m.y) < 3.2)) act(g);
 }
 export function bot(name, cards = 'focus', bow = '') {
   let goal = null, react = 0, hold = 0, fld = null, mark = { x: 0, y: 0, t: 0 }, shake = 0, sa = 0;
@@ -1567,7 +1611,7 @@ export function bot(name, cards = 'focus', bow = '') {
   const kite = (g, dt) => {
     const m = g.me, p = g.part;
     if (m.queue > 0 || (m.charge >= 1 && targets(g).length)) { kg = null; return [0, 0]; }   // the volley: stand until it is let go and shot out
-    const live = g.foes.filter((o) => !o.sleep && o.born <= 0);
+    const live = g.foes.filter((o) => o.born <= 0);
     if (!live.length) return [0, 0];
     if (kg && (kg.t -= dt) > 0 && hyp(kg.x - m.x, kg.y - m.y) > 0.3) return [kg.x - m.x, kg.y - m.y];
     const t = live.reduce((b, o) => (hyp(o.x - m.x, o.y - m.y) - o.r < hyp(b.x - m.x, b.y - m.y) - b.r ? o : b), live[0]);
@@ -1581,7 +1625,7 @@ export function bot(name, cards = 'focus', bow = '') {
       for (const o of live) near = Math.min(near, hyp(o.x - q.x, o.y - q.y) - o.r);
       const nd = hyp(t.x - q.x, t.y - q.y) - t.r, band = nd < 4 ? (4 - nd) * (nd < 2.5 ? 2.5 : 1.3) : nd > 6 ? nd - 6 : 0;
       const ux = (q.x - m.x) / way, uy = (q.y - m.y) / way, tx = t.x - m.x, ty = t.y - m.y, tl = hyp(tx, ty) || 1;
-      let v = -band - danger(g, q.x, q.y) * 2 - Math.max(0, 2.4 - near) * 1.5 + (ux * kd[0] + uy * kd[1]) * 0.5 + Math.abs(ux * ty - uy * tx) / tl * 0.6;   // not too near, not too far, on the move and round it
+      let v = -band - danger(g, q.x, q.y) * 2 - through(g, q) * 6 - Math.max(0, 2.4 - near) * 1.5 + (ux * kd[0] + uy * kd[1]) * 0.5 + Math.abs(ux * ty - uy * tx) / tl * 0.6;   // not too near, not too far, on the move and round it
       if (Math.abs(t.x - q.x) <= RULES.reach / 2 + 2 && hyp(t.x - q.x, t.y - q.y) <= RULES.reach && clear(g, q.x, q.y, t.x, t.y)) v += 1.5;   // where the creature is still to be seen and hit
       if (v > n) { n = v; top = { x: q.x, y: q.y, ux, uy }; }
     }
@@ -1610,7 +1654,7 @@ export function bot(name, cards = 'focus', bow = '') {
       for (let i = 0; i < 48; i++) {
         const a = (i / 16) * TAU, l = 1.1 + (i >> 4) * 0.8, q = { x: m.x + Math.cos(a) * l, y: m.y + Math.sin(a) * l };
         out(g, q, m.r);
-        const v = danger(g, q.x, q.y) * 3 + danger(g, (q.x + m.x) / 2, (q.y + m.y) / 2) + Math.abs(q.x - W / 2) * 0.05 + l * 0.15 + (clear(g, m.x, m.y, q.x, q.y, m.r) ? 0 : 3) + g.foes.reduce((n, o) => n + (o.kind === 'crab' && o.ice <= 0 && !o.sleep ? Math.max(0, 2 - hyp(o.x - q.x, o.y - q.y)) * 0.4 : 0), 0);
+        const v = danger(g, q.x, q.y) * 3 + danger(g, (q.x + m.x) / 2, (q.y + m.y) / 2) + Math.abs(q.x - W / 2) * 0.05 + l * 0.15 + (clear(g, m.x, m.y, q.x, q.y, m.r) ? 0 : 3) + through(g, q) * 8 + g.foes.reduce((n, o) => n + (o.kind === 'crab' && o.ice <= 0 ? Math.max(0, 2 - hyp(o.x - q.x, o.y - q.y)) * 0.4 : 0), 0);
         if (v < best) { best = v; run = [q.x - m.x, q.y - m.y]; }
       }
       goal = null;
@@ -1618,20 +1662,23 @@ export function bot(name, cards = 'focus', bow = '') {
     }
     if (here <= 0) react = 0;
     if (p.cleared) { goal = null; return onward(g); }
-    if (!targets(g).length) {   // nothing to shoot: on to the nearest creature, round the rocks
+    if (!targets(g).length) {   // nothing to shoot: towards the nearest creature, round the rocks, but not up to it; between the waves, wait
       goal = null;
-      const f = g.foes.reduce((b, o) => (!b || hyp(o.x - m.x, o.y - m.y) < hyp(b.x - m.x, b.y - m.y) ? o : b), null);
-      return (f && go(g, 'foe' + f.id + ':' + Math.round(f.x) + ':' + Math.round(f.y), f.x, f.y, 1)) || [0, 0];
+      const f = g.foes.reduce((b, o) => (o.born <= 0 && (!b || hyp(o.x - m.x, o.y - m.y) < hyp(b.x - m.x, b.y - m.y)) ? o : b), null);
+      return (f && go(g, 'foe' + f.id + ':' + Math.round(f.x) + ':' + Math.round(f.y), f.x, f.y, hyp(f.x - m.x, f.y - m.y) > 4 ? 3.5 : 1.5)) || [0, 0];
     }
-    if (name === 'kite' && awake(g)) return kite(g, dt);
-    if (!awake(g) && bow !== 'stride') return [0, 0];   // a sleeping group in sight: stand and shoot (the stride bow does not shoot standing)
+    if (name === 'kite') return kite(g, dt);
+    if (goal) {
+      const l = hyp(goal.x - m.x, goal.y - m.y) || 1, k = Math.min(l, 1.8) / l;
+      if (through(g, { x: m.x + (goal.x - m.x) * k, y: m.y + (goal.y - m.y) * k })) goal = null;   // one has stepped into her way: a body is seen at once
+    }
     if (goal) {
       const dx = goal.x - m.x, dy = goal.y - m.y;
       if (hyp(dx, dy) > 0.2 && (goal.t -= dt) > 0) return [dx, dy];
       goal = null; hold = bow === 'stride' ? 0 : bow === 'spool' ? 2.2 : 0.5;
       return [0, 0];
     }
-    if (hold > 0) return [0, 0];
+    if (hold > 0 && !g.foes.some((o) => solid(o) && hyp(o.x - m.x, o.y - m.y) < 2.4)) return [0, 0];   // one comes up to her: she does not wait for it
     let top = null, n = -Infinity;
     for (let i = 0; i < 30; i++) {
       const q = { x: m.r + g.rnd() * (W - 2 * m.r), y: clamp(m.y + (g.rnd() - 0.5) * 12, p.top + 1.5, p.bottom - 1.5) };
@@ -1639,11 +1686,11 @@ export function bot(name, cards = 'focus', bow = '') {
       const way = hyp(q.x - m.x, q.y - m.y);
       if (way < 1.2 || way > 6 || !clear(g, m.x, m.y, q.x, q.y, m.r + 0.1)) continue;
       let v = -danger(g, q.x, q.y) * 2 - way * 0.25;
-      for (const o of g.foes) if (!o.sleep) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 3.2 : 1.6) - hyp(o.x - q.x, o.y - q.y));
-      if (g.foes.some((o) => !o.sleep && hyp(o.x - q.x, o.y - q.y) <= RULES.reach && clear(g, q.x, q.y, o.x, o.y))) v += 2;
+      for (const o of g.foes) v -= Math.max(0, (o.kind === 'crab' || o.kind === 'boss' ? 4 : 3) - hyp(o.x - q.x, o.y - q.y)) * 1.3;
+      v -= through(g, q) * 6;
+      if (g.foes.some((o) => hyp(o.x - q.x, o.y - q.y) <= RULES.reach && clear(g, q.x, q.y, o.x, o.y))) v += 2;
       v += Math.min(1, way / RULES.chargeRun) * 2.5;
       if (bow) v += taste(g, bow, q);
-      for (const o of g.foes) if (!o.sleep && segDist(o.x, o.y, m.x, m.y, q.x, q.y) < RULES.close) { v += 1; break; }   // past a creature: that is where the charge is
       if (v > n) { n = v; top = q; }
     }
     goal = top && { ...top, t: 1.6 };

@@ -549,7 +549,7 @@ function drawHero(g, m, dt) {
   const x = m.x - ax * 0.12 * rec, fy = foot - ay * 0.08 * rec, a = m.safe > 0 && !(m.cloak > 0) && Math.floor(m.safe * 12) % 2 ? 0.4 : 1, cy = fy - 0.9;
   shadow(m.x, foot - 0.02, 0.62, 0.24);
   if (m.charge > 0.02) {   // the charge: a ring that closes, bright when a volley is ready
-    g.strokeStyle = m.charge >= RULES.chargeMin ? C.gold : 'rgba(255,200,87,.5)'; g.lineWidth = m.charge >= 1 ? 0.17 : m.close && moving ? 0.14 : 0.09;
+    g.strokeStyle = m.charge >= RULES.chargeMin ? C.gold : 'rgba(255,200,87,.5)'; g.lineWidth = m.charge >= 1 ? 0.17 : 0.09;
     g.beginPath(); g.arc(m.x, cy, 1.15, -Math.PI / 2, -Math.PI / 2 + TAU * m.charge); g.stroke();
   }
   if (S.part2 === 'brace' && m.brace > 0.02) {   // the brace: a gold ring grows outward past the charge ring and goes white

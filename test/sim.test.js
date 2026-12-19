@@ -17,9 +17,12 @@ test('the same seed gives the same run', () => {
   const a = play('play', 'focus', 5), b = play('play', 'focus', 5);
   assert.deepEqual([a.t, a.hits, a.over, a.own], [b.t, b.hits, b.over, b.own]);
 });
-test('the world: ten parts, boss halls fifth and last, two or three groups elsewhere', () => {
+test('the world: ten parts, boss halls fifth and last, elsewhere two sets of two or three waves of two to five', () => {
   assert.equal(ROOMS.length, 10);
-  ROOMS.forEach((r, i) => assert.ok(i === 4 || i === 9 ? r.groups[0][0] === 'boss' && r.groups.length === 1 : r.groups.length >= 2 && r.groups.length <= 3, `part ${i}`));
+  ROOMS.forEach((r, i) => {
+    if (i === 4 || i === 9) assert.ok(r.sets.length === 1 && r.sets[0].length === 1 && r.sets[0][0][0] === 'boss', `part ${i}`);
+    else assert.ok(r.sets.length === 2 && r.sets.every((set) => set.length >= 2 && set.length <= 3 && set.every((w) => w.length >= 2 && w.length <= 5)), `part ${i}`);
+  });
 });
 test('a run along a wall charges nothing', () => {
   const g = create(1); choose(g, 0);
@@ -29,7 +32,13 @@ test('a run along a wall charges nothing', () => {
   assert.equal(g.me.charge, was);
 });
 
-// ---------- the descent: parts, sleep, the prize, the gate and its signs ----------
+const arrive = (g) => {   // every wave of the part at once
+  g.pick = null; const all = [];
+  while (g.part.waves.length) { g.part.waveT = 0; step(g, 0, 0, 1e-6); all.push(...g.foes); g.foes = []; }
+  if (all.length) g.foes = all;
+  return g;
+};
+// ---------- the descent: parts, the prize, the gate and its signs ----------
 const frame = (g, b, p) => { if (g.pick) choose(g, p(g)); const [x, y] = b(g, 1 / 60); step(g, x, y, 1 / 60); };
 function walk(seed, who, cards, on, limit = 1200) {   // a whole run, `on` sees every step with its events
   const g = create(seed), b = bot(who, cards), p = picker(cards);
@@ -45,18 +54,15 @@ test('every layout, mirrored and moved, leaves a way of 2.2 from the entrance to
   }
   assert.ok(LAYOUTS.length >= 6 && LAYOUTS.length <= 8);
 });
-test('built parts: lengths, no layout twice in a row, every creature right after the building on ground the entrance gets to, the first group 7 or more from the entrance', () => {
+test('built parts: lengths, no layout twice in a row; a room is empty at first and its waves are still to come', () => {
   const bad = [];
   for (let s = 1; s <= 40; s++) {
     let last = -1;
     for (let at = 0; at < ROOMS.length; at++) {   // a new game in that part, before the first step: how the part is built, not how the creatures have moved
       const g = create(s, at), p = g.part;
-      assert.ok(p.kind === 'boss' ? p.len === 13.5 : p.len >= 24 && p.len <= 32, `len ${p.len}`);
+      assert.ok(p.kind === 'boss' ? p.len === 13.5 : p.len === 24, `len ${p.len}`);
       if (p.kind !== 'room') continue;
-      const m = mesh(p, 0.9);
-      for (const f of g.foes) if (!m.reach[m.at(f.x, f.y)]) bad.push(`seed ${s} part ${at} creature at ${f.x},${f.y}`);
-      const near = Math.min(...g.foes.filter((f) => f.grp === 0).map((f) => p.bottom - f.y));
-      if (near < 7) bad.push(`seed ${s} part ${at} first group at ${near}`);
+      if (g.foes.length || p.waves.length < 2 || g.wave.n !== 0 || g.wave.of !== p.waves.length) bad.push(`seed ${s} part ${at}`);
     }
   }
   assert.deepEqual(bad, []);
@@ -65,7 +71,7 @@ test('built parts: lengths, no layout twice in a row, every creature right after
     let last = -1;
     for (let i = 0; i < 4; i++) {
       const p = g.part; if (p.kind === 'room') { assert.notEqual(p.layout, last); last = p.layout; }
-      const was = p.i; g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60);
+      const was = p.i; g.foes = []; g.part.waves = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60);
       while (g.pick) choose(g, 0);
       g.me.x = g.fork[0].x; g.me.y = g.part.top + 0.5;
       for (let k = 0; k < 90 && g.part.i === was; k++) step(g, 0, -1, 1 / 60);
@@ -73,22 +79,9 @@ test('built parts: lengths, no layout twice in a row, every creature right after
     }
   }
 });
-test('a group sleeps while the hero is far and nobody of it is hurt, does not attack and takes no place among the threats; a wound or her coming wakes all of it', () => {
-  const g = create(2); choose(g, 0);
-  g.foes = g.foes.filter((f) => f.grp === 1);
-  assert.ok(g.foes.length >= 2 && g.foes.every((f) => f.sleep));
-  const c = g.foes[0]; g.me.x = c.x; g.me.y = c.y + 9;
-  for (let i = 0; i < 240; i++) { g.foes.forEach((f) => { f.wait = 0; f.born = 0; }); step(g, 0, 0, 1 / 60); }
-  assert.ok(g.foes.every((f) => f.sleep && f.act === ''), 'still asleep'); assert.equal(g.hits, 0);
-  hit(g, g.foes[1], 0.5, 'shot');
-  assert.ok(g.foes.every((f) => !f.sleep), 'one wound wakes the group'); assert.ok(g.events.some((e) => e.k === 'wake' && e.ids.length === g.foes.length));
-  const h = create(2); choose(h, 0); h.foes = h.foes.filter((f) => f.grp === 1); h.me.x = h.foes[0].x; h.me.y = h.foes[0].y + RULES.wake + 0.5;
-  step(h, 0, 0, 1 / 60); assert.ok(h.foes.every((f) => f.sleep)); h.me.y = h.foes[0].y + RULES.wake - 0.5; step(h, 0, 0, 1 / 60);
-  assert.ok(h.foes.every((f) => !f.sleep), 'her coming wakes the group');
-});
 test('nothing further than the reach is shot, and no attack begins from beyond it', () => {
-  const g = create(3); choose(g, 0); g.rocks = [];
-  const f = g.foes[0]; f.born = 0; f.sleep = false; g.foes = [f];
+  const g = arrive(create(3)); g.rocks = [];
+  const f = g.foes[0]; f.born = 0; g.foes = [f];
   g.me.x = f.x; g.me.y = f.y + RULES.reach + 0.5; assert.equal(targets(g).length, 0);
   g.me.y = f.y + RULES.reach - 0.5; assert.equal(targets(g).length, 1);
   const r = { ...f, kind: 'ray', r: KINDS.ray.r, id: 99, wait: 0, act: '' }; g.foes = [r]; g.me.y = r.y + RULES.reach + 0.5; g.me.x = r.x; g.part.threats = 9;
@@ -140,22 +133,22 @@ test('signs: two different, a card sign always among the three cards, a danger f
   }
   assert.ok(forks > 20);
 });
-test('a danger part is tougher and has one more group and gives two cards in a row; a spring gives hearts instead of a card', () => {
+test('a danger part is tougher and has one more wave and gives two cards in a row; a spring gives hearts instead of a card', () => {
   const clean = create(5, 3), hard = create(5, 3, { k: 'danger' });
   assert.equal(hard.part.hp, clean.part.hp * RULES.danger);
-  assert.equal(new Set(hard.foes.map((f) => f.grp)).size, new Set(clean.foes.map((f) => f.grp)).size + 1);
-  const finish = (g) => { choose(g, 0); g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); };
+  assert.equal(hard.part.of, clean.part.of + 1);
+  const finish = (g) => { choose(g, 0); g.foes = []; g.part.waves = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); };
   finish(hard); assert.ok(hard.pick); choose(hard, 0); assert.ok(hard.pick && !hard.fork, 'the second card'); choose(hard, 0); assert.ok(!hard.pick && hard.fork);
   finish(clean); assert.ok(clean.pick); choose(clean, 0); assert.ok(!clean.pick && clean.fork);
-  const sp = create(5, 3, { k: 'spring' }); sp.me.hp = 2; choose(sp, 0); sp.foes = []; sp.part.cleared = false; sp.me.hp = 2; sp.clean = false;
+  const sp = create(5, 3, { k: 'spring' }); sp.me.hp = 2; choose(sp, 0); sp.foes = []; sp.part.waves = []; sp.part.cleared = false; sp.me.hp = 2; sp.clean = false;
   step(sp, 0, 0, 1 / 60); sp.me.x = sp.prize.x; sp.me.y = sp.prize.y; step(sp, 0, 0, 1 / 60);
   assert.equal(sp.me.hp, 4); assert.ok(!sp.pick && sp.fork);
 });
 test('a boss hall is followed by one passage only', () => {
-  const g = create(6, 3); choose(g, 0); g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); choose(g, 0);
+  const g = create(6, 3); choose(g, 0); g.foes = []; g.part.waves = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); choose(g, 0);
   assert.equal(g.fork.length, 1);
 });
-const toGate = (g) => { g.foes = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); };
+const toGate = (g) => { g.foes = []; g.part.waves = []; step(g, 0, 0, 1 / 60); g.me.x = g.prize.x; g.me.y = g.prize.y; step(g, 0, 0, 1 / 60); };
 test('a reroll keeps the way a sign promised; the second card of a danger has no promise', () => {
   const g = create(5, 3, { k: 'card', way: 'trap' }); choose(g, 0); toGate(g);
   assert.ok(g.pick.every((c) => c.way === 'trap'));
@@ -180,10 +173,10 @@ test('once a passage is taken the other one shuts: going back and out through it
 });
 test('a creature behind a wall of rocks goes round it to the hero', () => {
   for (const side of [2, 8]) {
-    const g = create(3); choose(g, 0); const p = g.part;
+    const g = arrive(create(3)); const p = g.part;
     const wall = []; for (let x = 0; x <= 7.4; x += 1) wall.push({ x, y: p.bottom - 12, r: 0.7 });
     p.rocks = wall; g.rocks = [...wall, ...gateRow(p.gate, true), ...gateRow(p.back, true)];
-    const f = g.foes[0]; Object.assign(f, { kind: 'crab', r: KINDS.crab.r, hp: 1e9, max: 1e9, sleep: false, born: 0, x: side, y: p.bottom - 8 }); g.foes = [f]; g.me.hp = 999; g.me.x = 2; g.me.y = p.bottom - 16;
+    const f = g.foes[0]; Object.assign(f, { kind: 'crab', r: KINDS.crab.r, hp: 1e9, max: 1e9, born: 0, x: side, y: p.bottom - 8 }); g.foes = [f]; g.me.hp = 999; g.me.x = 2; g.me.y = p.bottom - 16;
     let near = Infinity;
     for (let i = 0; i < 60 * 25; i++) { step(g, 0, 0, 1 / 60); near = Math.min(near, Math.hypot(f.x - g.me.x, f.y - g.me.y)); }
     assert.ok(near < 2.2, `crab from ${side} came within ${near.toFixed(1)}`);

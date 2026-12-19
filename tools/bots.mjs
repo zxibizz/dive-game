@@ -1,5 +1,5 @@
 // talis / vows: the plain crossbow with the push, cards `focus` and `any`, the same seeds with and without each talisman (price: the mean parts must not drop, and not rise more than 1.0 per price) or each vow (must drop); meta: a campaign of runs with the meta, how many it takes to open everything.
-// hurts: hearts each attack took, by part (a play-focus bot with the push): node tools/bots.mjs [runs] hurts   (the keys: crab leap ray clam trail ram stomp rocks cracks, and the bubble)
+// hurts: hearts each attack took, by part (a play-focus bot with the push): node tools/bots.mjs [runs] hurts   (the keys: touch crab leap ray clam trail ram stomp rocks cracks, and the bubble)
 // How the run goes for different players and builds: node tools/bots.mjs [runs] [players|bows|ways|hurts] [row]   (ways: a row for every way with the plain bow and two parts, with the push; links: the same for every pair of a link and a line of the best single way beside it)
 import { BOWS, LINKS, PARTS, POWER, READY, ROOMS, RULES, TALIS, VOWS, fits, play } from '../public/sim.js';
 import { fresh, kitOf, settle, pickOpen, wear, pickBow, vow, deal, DEED_IDS, BOW_IDS, TALIS_IDS } from '../public/meta.js';
@@ -30,7 +30,7 @@ else if (what === 'tune') {   // a short table for tuning: the first run (focus,
   console.log(`any-focus ${(v.any - v.focus).toFixed(2)}  stride-focus ${(v.stride - v.focus).toFixed(2)}  six-focus ${(v.six - v.focus).toFixed(2)}  ways mean ${m.toFixed(2)} min ${Math.min(...READY.map((w) => v[w] - m)).toFixed(2)}`);
 }
 else if (what === 'hurts') {
-  const r = Array.from({ length: n }, (_, i) => play('play', 'focus', i + 1, 1200, { bow: '', act: 'push' })), keys = ['crab', 'leap', 'ray', 'clam', 'trail', 'ram', 'stomp', 'rocks', 'cracks', 'bubble'];
+  const r = Array.from({ length: n }, (_, i) => play('play', 'focus', i + 1, 1200, { bow: '', act: 'push' })), keys = ['touch', 'crab', 'leap', 'ray', 'clam', 'trail', 'ram', 'stomp', 'rocks', 'cracks', 'bubble'];
   console.log('part'.padEnd(6), 'runs'.padEnd(6), keys.map((k) => k.padStart(7)).join(''), '  (hearts per run that came to the part)');
   const tot = {}; let came = 0;
   for (let i = 0; i < 10; i++) {

@@ -7,9 +7,9 @@ Object.assign(POWER, { exec: [0.35, 0.45], rush: [5, 8], flyEvery: [5, 4], flyCa
 const dt = 1 / 60, hyp = Math.hypot;
 function arena(own, foes = [], kit = { act: 'push' }) {   // an open field, the hero at (5, 0), creatures that sit still
   const g = create(3, 0, null, kit); g.pick = null; g.room = 0;
-  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.events.length = 0;
+  g.rocks = []; g.lo = -100; g.hi = 100; g.zones = []; g.me.x = 5; g.me.y = 0; g.me.hp = 99; g.me.safe = 0; g.foes = []; g.part.waves = []; g.events.length = 0;
   for (const [slot, way, st] of own) g.own[slot] = { way, step: st };
-  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, sleep: false, hp: 1000, max: 1000, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
+  for (const [kind, x, y, extra] of foes) g.foes.push({ id: ++g.id, kind, grp: 0, hp: 1000, max: 1000, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: KINDS[kind].r, x, y, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0, ...extra });
   g.part.cleared = false;
   return g;
 }
@@ -221,7 +221,7 @@ test('swapping the card of a place removes what the old card kept: the fireflies
   assert.deepEqual(g.pets.map((p) => p.src), ['shot']); assert.equal(g.twins.length, 0); assert.equal(g.puffs.length, 0);
 });
 // ---- the limits: the heaviest builds
-function crowd(g, n) { for (let i = 0; i < n; i++) g.foes.push({ id: ++g.id, kind: 'crab', grp: 0, sleep: false, hp: 1e6, max: 1e6, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: 0.5, x: 1 + (i % 8) * 1.1, y: -2 - Math.floor(i / 8) * 1.3, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0 }); }
+function crowd(g, n) { for (let i = 0; i < n; i++) g.foes.push({ id: ++g.id, kind: 'crab', grp: 0, hp: 1e6, max: 1e6, chill: 0, ice: 0, warm: 0, fire: 0, mark: 0, r: 0.5, x: 1 + (i % 8) * 1.1, y: -2 - Math.floor(i / 8) * 1.3, born: 0, act: '', t: 0, wait: 99, stun: 0, shove: null, flash: 0, vx: 0, vy: 0, turn: 1, stuck: 0, n: 0, side: 0 }); }
 test('limits: echo everywhere with trap, and blood with storm: bolts, bombs, beasts, copies and creatures stay within bounds', () => {
   const builds = [
     [['shot', 'trap', 3], ['volley', 'echo', 3], ['run', 'echo', 3], ['act', 'echo', 3]], [['shot', 'echo', 3], ['volley', 'trap', 3], ['run', 'trap', 3], ['act', 'trap', 3]],
