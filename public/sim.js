@@ -30,11 +30,11 @@
 // Events: mstart {id,kind,move,x,y,t,tx?,ty?,r?} (a move is shown) and mend {id,kind,move,x,y} (it is over); daze {id,x,y,len,why} (leap, stomp, wall, armor), dazeend {id,x,y}, armorbreak {id,x,y,max}, call {id,ids}, crack {x,y,ex,ey,half,fan} (a strip strikes); hit has armor: true when the armour took it and weak: true on an open one.
 // g.log.hurts {key: hearts} (crab, leap, ray, clam, trail, ram, stomp, rocks, cracks, bubble) and g.log.hurtAt {part index: {key: hearts}}.
 // g.log is what the meta deeds are read from: shoved (creatures killed by the push), dares (dangerous parts cleared), streak / best (parts in a row cleared without a hit, now / most), bossHp [hearts left at each boss cleared], maxStep (the highest step of a card she ever had), maxWays (most ways at once), links [the links she ever had on]; g.secondUsed, g.secondAt.
-export const W = 10, BOSS_LEN = 13.5;
+export const W = 16, VIEW = 12, BOSS_LEN = 13.5;   // the field is W wide, the screen shows VIEW of it round the hero
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
   aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8, wake: 7.5,   // nothing further than `reach` is shot or struck by the hero; a group wakes when she is nearer than `wake`
-  chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.2,   // a full charge is a run of 4.5 units close to a creature; far from them it comes slowly
+  chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.5, farWait: 1.3,   // a full charge is a run of 4.5 units close to a creature; farther from them (while any is awake) it comes at `far` of that speed
   still: 2, bubble: 1, bubbleR: 1.15,
   slots: 4, rerolls: 2, breath: 2, spring: 2, danger: 1.25,
 };
@@ -46,16 +46,16 @@ export const KINDS = {
 };
 const C = 'crab', R = 'ray', L = 'clam';
 export const ROOMS = [   // groups of a part; hp multiplies the creatures' health; threats — how many may attack at once
-  { hp: 1.5, threats: 2, groups: [[C, C], [C, C]] },
-  { hp: 1.8, threats: 2, groups: [[R, C], [R, L], [C, C]] },
-  { hp: 2.1, threats: 2, groups: [[C, C], [C, R], [C, C, R]] },
-  { hp: 2.4, threats: 3, groups: [[C, C], [L, C, R], [R, C, C]] },
-  { hp: 1.4, threats: 2, groups: [['boss']] },
-  { hp: 3.2, threats: 3, groups: [[C, C, C], [C, C, R, L], [C, R, R]] },
-  { hp: 3.5, threats: 3, groups: [[R, C, C], [R, R, L], [C, C, R]] },
-  { hp: 4, threats: 3, groups: [[C, C, L, R], [C, C, R, R], [C, C, L, R]] },
-  { hp: 4, threats: 3, groups: [[C, C, C, C, C, R, R], [C, C, L, L, R], [C, C, C, C, L]] },
-  { hp: 6.5, threats: 3, groups: [['boss', C, C, L]] },
+  { hp: 1.3, threats: 2, groups: [[C, C], [C, C]] },
+  { hp: 1.6, threats: 2, groups: [[R, C], [R, L], [C, C]] },
+  { hp: 1.85, threats: 2, groups: [[C, C], [C, R], [C, C, R]] },
+  { hp: 2.1, threats: 3, groups: [[C, C], [L, C, R], [R, C, C]] },
+  { hp: 1.25, threats: 2, groups: [['boss']] },
+  { hp: 2.8, threats: 3, groups: [[C, C, C], [C, C, R, L], [C, R, R]] },
+  { hp: 3.1, threats: 3, groups: [[R, C, C], [R, R, L], [C, C, R]] },
+  { hp: 3.5, threats: 3, groups: [[C, C, L, R], [C, C, R, R], [C, C, L, R]] },
+  { hp: 3.5, threats: 3, groups: [[C, C, C, C, C, R, R], [C, C, L, L, R], [C, C, C, C, L]] },
+  { hp: 5.7, threats: 3, groups: [['boss', C, C, L]] },
 ];
 
 // ---------- the ways: six directions, four places; a card sits in a place and changes the shot, the volley, the run or the act ----------
@@ -237,15 +237,15 @@ function random(seed) {
 // rocks are circles only; a wall or a narrow way is a row of them. A layout is [x, u, r] with u the distance from the entrance
 const line = (x1, u1, x2, u2, r) => { const n = Math.max(1, Math.ceil(hyp(x2 - x1, u2 - u1) / (r * 1.5))); return Array.from({ length: n + 1 }, (_, i) => [x1 + (x2 - x1) * i / n, u1 + (u2 - u1) * i / n, r]); };
 const ring = (x, u, rr, r, skip) => Array.from({ length: 10 }, (_, i) => [x + Math.cos(i / 10 * TAU) * rr, u + Math.sin(i / 10 * TAU) * rr, r]).filter((_, i) => !skip.includes(i));
-export const LAYOUTS = [   // every way between them is 2.5 wide or more
-  [[2.6, 7, 1], [7.4, 10.5, 1], [3.2, 14.5, 0.9], [7.2, 18, 0.9]],   // pillars
-  [...line(0, 8.5, 6.6, 8.5, 0.7), ...line(10, 15, 3.4, 15, 0.7)],   // chicane
-  [[5, 11, 1.9], [1.2, 16.5, 0.8], [8.8, 6, 0.8], [8.6, 17.5, 0.7]],   // block
-  [...line(0, 12, 3, 12, 0.75), ...line(7, 12, 10, 12, 0.75), [5, 6.5, 0.9], [5, 17, 0.9]],   // door
-  [[0, 11, 0.8], [4.2, 11, 0.8], ...line(8.3, 11, 10, 11, 0.8), [2, 6.5, 0.7], [8, 17, 0.7]],   // two doors
-  [...line(0, 7.5, 6.2, 11.5, 0.65), ...line(10, 14.5, 3.8, 18.5, 0.65)],   // diagonals
-  [...ring(5, 12.5, 1.9, 0.6, [4, 5]), [1.5, 6.5, 0.7], [8.5, 18.5, 0.7]],   // hideout: a ring open towards the entrance
-  [[2, 6, 0.7], [6.2, 7.2, 0.6], [8.6, 10, 0.7], [3.8, 11, 0.6], [6.6, 14, 0.7], [1.6, 16, 0.6], [8.2, 18, 0.6], [4.6, 19.5, 0.6]],   // scatter
+export const LAYOUTS = [   // every way between them is 2.5 wide or more; the field is W = 16 wide, the gates stand at W/2 ± 3
+  [[3, 7, 1], [8, 9.5, 1], [13, 7, 1], [5, 14.5, 0.9], [11, 13.5, 0.9], [8, 18, 0.9]],   // pillars
+  [...line(0, 8.5, 10, 8.5, 0.7), ...line(16, 15, 6, 15, 0.7), [4, 19.5, 0.8], [12, 19.5, 0.8], [13.5, 4.5, 0.8]],   // chicane
+  [[8, 11, 2], [2, 16.5, 0.8], [14, 6, 0.8], [13.5, 19, 0.7], [3, 7, 0.9], [13, 14.5, 0.8]],   // block
+  [...line(0, 12, 6, 12, 0.75), ...line(10, 12, 16, 12, 0.75), [4, 6.5, 0.9], [12, 6.5, 0.9], [8, 17, 0.9], [3, 17.5, 0.7], [13, 17.5, 0.7]],   // door
+  [[0, 11, 0.8], [4.2, 11, 0.8], ...line(8.3, 11, 11.6, 11, 0.8), [16, 11, 0.8], [2, 6.5, 0.7], [14, 6.5, 0.7], [8, 17, 0.7], [4, 18.5, 0.7], [12, 18, 0.7]],   // three doors
+  [...line(0, 7.5, 9.5, 12, 0.65), ...line(16, 14.5, 6.5, 19, 0.65), [13.5, 9, 0.8], [2.5, 17, 0.8]],   // diagonals
+  [...ring(8, 12.5, 1.9, 0.6, [4, 5]), [3, 6.5, 0.7], [13, 6.5, 0.7], [3, 16, 0.7], [13, 16, 0.7]],   // hideout: a ring open towards the entrance
+  [[3, 6, 0.7], [9.5, 7.2, 0.6], [13.8, 10, 0.7], [6, 11, 0.6], [10.5, 14, 0.7], [2.5, 16, 0.6], [13, 18, 0.6], [7, 19.5, 0.6], [1.5, 11.5, 0.6]],   // scatter
 ];
 export const layoutRocks = (k, mirror, bottom, shift = 0) => LAYOUTS[k].map(([x, u, r]) => ({ x: mirror ? W - x : x, y: bottom - u - shift, r }));
 const spread = (a, b, step) => { if (b - a < 1e-9) return [a]; const n = Math.ceil((b - a) / step); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
@@ -305,10 +305,10 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
   const len = boss ? BOSS_LEN : 24 + Math.round(g.rnd() * 16) / 2, top = bottom - len, single = i + 1 === 4 || i + 1 === ROOMS.length - 1;
   const p = {
     i, bottom, top, len, kind: boss ? 'boss' : 'room', sign: sign || null, rocks: [], layout: -1, mirror: false, hp: R.hp * (sign && sign.k === 'danger' ? RULES.danger : 1) * (vw(g, 'tough') ? POWER.toughMul : 1), threats: R.threats, cleared: false,
-    gate: { y: top, ops: last ? [] : single ? [{ x: W / 2 }] : [{ x: 2.5 }, { x: 7.5 }], hw: single ? 1.5 : 1.1, open: false },
+    gate: { y: top, ops: last ? [] : single ? [{ x: W / 2 }] : [{ x: W / 2 - 3 }, { x: W / 2 + 3 }], hw: single ? 1.5 : 1.1, open: false },
     back: { y: bottom, ops: prev ? prev.gate.ops : [], hw: prev ? prev.gate.hw : 0, sealed: !prev },
   };
-  if (boss) p.rocks = [{ x: 2.7, y: top + 5, r: 0.85 }, { x: 7.3, y: top + 8, r: 0.85 }];
+  if (boss) p.rocks = [{ x: 3.6, y: top + 5, r: 0.85 }, { x: W - 3.6, y: top + 8, r: 0.85 }, { x: W / 2, y: top + 10.5, r: 0.85 }];
   else {
     let k;
     do k = Math.floor(g.rnd() * LAYOUTS.length); while (k === g.layout);
@@ -321,7 +321,7 @@ function build(g, i, sign) {   // a part above the last one: its length, rocks, 
   const m = boss ? null : mesh(p, 0.9), first = 7.5 + g.rnd(), end = len - 5 - g.rnd();
   groups.forEach((kinds, k) => {
     const d = groups.length < 2 ? first : first + (end - first) * k / (groups.length - 1) + (k && k < groups.length - 1 ? (g.rnd() - 0.5) * 2 : 0);
-    const cx = 2.5 + g.rnd() * 5, cy = clamp(bottom - d, top + 4, bottom - 7.2), mine = [];
+    const cx = 2.5 + g.rnd() * (W - 5), cy = clamp(bottom - d, top + 4, bottom - 7.2), mine = [];
     const made = kinds.map((kind) => {
       const f = spawn(g, p, kind, k, boss ? null : { m, cx, cy, mine });
       if (!boss) mine.push(f);
@@ -551,7 +551,7 @@ function mark(g, f, t) {
   f.mark = Math.max(f.mark, t);
   g.events.push({ k: 'mark', id: f.id, x: f.x, y: f.y });
 }
-export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach;   // nothing further than `reach` is shot, struck or zapped
+export const seen = (g, f) => hyp(f.x - g.me.x, f.y - g.me.y) <= RULES.reach && Math.abs(f.x - g.me.x) <= VIEW / 2;   // nothing further than `reach`, or off the sides of the screen, is shot, struck or zapped
 function wake(g, grp) {
   const ids = g.foes.filter((f) => f.grp === grp && f.sleep);
   if (!ids.length) return;
@@ -1064,9 +1064,10 @@ function diver(g, dx, dy, dt) {
     const was = m.charge, way = hyp(m.x - x, m.y - y);   // rubbing against a wall charges nothing
     const live = g.foes.filter((f) => f.born <= 0 && !f.sleep);   // creatures that sleep, or none at all, charge nothing
     m.close = live.some((f) => hyp(f.x - m.x, f.y - m.y) - f.r < RULES.close);
-    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * (m.close ? 1 : live.length ? RULES.far : 0) * (g.part2 === 'crank' ? POWER.crankMul : 1) * (g.bow && !BOWS[g.bow].volley ? POWER.bareRun : 1));   // a bow without a volley turns every full charge into the act: its charge is slower
-    if (m.charge >= 1 && m.close && has(g, 'volley', 'blood')) m.over = Math.min(1, m.over + way / RULES.chargeRun);   // blood: a second charge on top of the full one
-    if (was >= 1 && m.close && g.part2 === 'brace' && hasVolley(g.bow)) m.brace = Math.min(1, m.brace + way / RULES.chargeRun);   // brace: a run past a full charge keeps adding
+    const pace = live.length ? (m.close ? 1 : RULES.far) : 0;   // close: at once; farther: at `far`; nothing awake: none
+    m.charge = Math.min(1, m.charge + (way / RULES.chargeRun) * pace * (g.part2 === 'crank' ? POWER.crankMul : 1) * (g.bow && !BOWS[g.bow].volley ? POWER.bareRun : 1));   // a bow without a volley turns every full charge into the act: its charge is slower
+    if (m.charge >= 1 && pace && has(g, 'volley', 'blood')) m.over = Math.min(1, m.over + way / RULES.chargeRun * pace);   // blood: a second charge on top of the full one
+    if (was >= 1 && pace && g.part2 === 'brace' && hasVolley(g.bow)) m.brace = Math.min(1, m.brace + way / RULES.chargeRun * pace);   // brace: a run past a full charge keeps adding
     onRun(g, 'go', way);
     if (was < 1 && m.charge >= 1) {
       g.events.push({ k: 'full', x: m.x, y: m.y });
@@ -1203,8 +1204,8 @@ function creature(g, f, dt) {
   if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
-  f.wait -= dt;
-  const inView = Math.abs(f.y - m.y) <= RULES.reach, ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen
+  f.wait -= dt * (d - f.r > RULES.close + 1.4 ? RULES.farWait : 1);   // from afar a creature is readier: its next move comes sooner when she keeps her distance
+  const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || Math.abs(f.x - m.x) <= VIEW / 2), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
   const fast = vw(g, 'fast') ? POWER.fastMul : 1;
   const wind = (t, move = '') => { f.act = 'wind'; f.move = move; f.t = f.full = move ? Math.max(MOVES.floor, t * fast) : t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };   // a new move never winds shorter than MOVES.floor
   const start = (move, o = {}) => g.events.push({ k: 'mstart', id: f.id, kind: f.kind, move, x: f.x, y: f.y, t: f.full, ...o });
@@ -1559,6 +1560,33 @@ export function bot(name, cards = 'focus', bow = '') {
     if (g.next) return [p.gate.ops[p.gate.chosen].x - m.x, -1];
     return [0, 0];
   };
+  // kite: plays from a distance, the way the wide field is for: keeps 4 to 6 from the nearest creature, runs round it to charge, stops for the volley, runs on
+  let kg = null, kd = [0, 0];
+  const kite = (g, dt) => {
+    const m = g.me, p = g.part;
+    if (m.queue > 0 || (m.charge >= 1 && targets(g).length)) { kg = null; return [0, 0]; }   // the volley: stand until it is let go and shot out
+    const live = g.foes.filter((o) => !o.sleep && o.born <= 0);
+    if (!live.length) return [0, 0];
+    if (kg && (kg.t -= dt) > 0 && hyp(kg.x - m.x, kg.y - m.y) > 0.3) return [kg.x - m.x, kg.y - m.y];
+    const t = live.reduce((b, o) => (hyp(o.x - m.x, o.y - m.y) - o.r < hyp(b.x - m.x, b.y - m.y) - b.r ? o : b), live[0]);
+    let top = null, n = -Infinity;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * TAU, l = 1.6 + (i % 3) * 0.9, q = { x: m.x + Math.cos(a) * l, y: m.y + Math.sin(a) * l };
+      out(g, q, m.r);
+      const way = hyp(q.x - m.x, q.y - m.y);
+      if (way < 1.2 || !clear(g, m.x, m.y, q.x, q.y, m.r + 0.1)) continue;
+      let near = Infinity;
+      for (const o of live) near = Math.min(near, hyp(o.x - q.x, o.y - q.y) - o.r);
+      const nd = hyp(t.x - q.x, t.y - q.y) - t.r, band = nd < 4 ? (4 - nd) * (nd < 2.5 ? 2.5 : 1.3) : nd > 6 ? nd - 6 : 0;
+      const ux = (q.x - m.x) / way, uy = (q.y - m.y) / way, tx = t.x - m.x, ty = t.y - m.y, tl = hyp(tx, ty) || 1;
+      let v = -band - danger(g, q.x, q.y) * 2 - Math.max(0, 2.4 - near) * 1.5 + (ux * kd[0] + uy * kd[1]) * 0.5 + Math.abs(ux * ty - uy * tx) / tl * 0.6;   // not too near, not too far, on the move and round it
+      if (Math.abs(t.x - q.x) <= RULES.reach / 2 + 2 && hyp(t.x - q.x, t.y - q.y) <= RULES.reach && clear(g, q.x, q.y, t.x, t.y)) v += 1.5;   // where the creature is still to be seen and hit
+      if (v > n) { n = v; top = { x: q.x, y: q.y, ux, uy }; }
+    }
+    if (!top) { kg = null; return [0, 0]; }
+    kd = [top.ux, top.uy]; kg = { x: top.x, y: top.y, t: 0.45 };
+    return [top.x - m.x, top.y - m.y];
+  };
   const move = (g, dt) => {
     const m = g.me, p = g.part;
     if (name === 'stand') return p.cleared ? onward(g) : [0, 0];
@@ -1593,6 +1621,7 @@ export function bot(name, cards = 'focus', bow = '') {
       const f = g.foes.reduce((b, o) => (!b || hyp(o.x - m.x, o.y - m.y) < hyp(b.x - m.x, b.y - m.y) ? o : b), null);
       return (f && go(g, 'foe' + f.id + ':' + Math.round(f.x) + ':' + Math.round(f.y), f.x, f.y, 1)) || [0, 0];
     }
+    if (name === 'kite' && awake(g)) return kite(g, dt);
     if (!awake(g) && bow !== 'stride') return [0, 0];   // a sleeping group in sight: stand and shoot (the stride bow does not shoot standing)
     if (goal) {
       const dx = goal.x - m.x, dy = goal.y - m.y;
@@ -1620,7 +1649,7 @@ export function bot(name, cards = 'focus', bow = '') {
   };
   return (g, dt) => {
     const m = g.me, v = move(g, dt);
-    if (name !== 'play') return v;
+    if (name !== 'play' && name !== 'kite') return v;
     // a watchdog: running for a while and getting nowhere means a shake in a random direction
     if (shake > 0) { shake -= dt; return [Math.cos(sa), Math.sin(sa)]; }
     mark.t += dt;

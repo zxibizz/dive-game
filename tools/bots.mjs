@@ -18,8 +18,8 @@ function row(name, who, cards, kit = {}, at = 0, quiet = false) {
 }
 if (what === 'bows') for (const act of ['', 'push']) for (const bow of ['', ...Object.keys(BOWS)]) { const name = `${bow || 'plain'}${act ? '+' + act : ''}`; if (!only || only === name) row(name, 'play', 'focus', { bow, act }); }
 else if (what === 'players') {   // the first run, the plain crossbow with the push; then the same with six prices of talismans (SIX: omen.hunt look spring bold heart)
-  for (const [who, cards] of [['stand', 'focus'], ['circle', 'focus'], ['circle', 'any'], ['flee', 'focus'], ['play', 'none'], ['play', 'any'], ['play', 'focus']]) row(`${who} ${cards}`, who, cards, { bow: '', act: 'push' });
-  for (const cards of ['any', 'focus']) row(`play ${cards} +six`, 'play', cards, { bow: '', act: 'push', talis: ['omen.hunt', 'look', 'spring', 'bold', 'heart'] });
+  for (const [who, cards] of [['stand', 'focus'], ['circle', 'focus'], ['circle', 'any'], ['flee', 'focus'], ['play', 'none'], ['play', 'any'], ['play', 'focus'], ['kite', 'focus']]) row(`${who} ${cards}`, who, cards, { bow: '', act: 'push' });
+  for (const [who, cards] of [['play', 'any'], ['play', 'focus'], ['kite', 'focus']]) row(`${who} ${cards} +six`, who, cards, { bow: '', act: 'push', talis: ['omen.hunt', 'look', 'spring', 'bold', 'heart'] });
 }
 else if (what === 'tune') {   // a short table for tuning: the first run (focus, any), six talismans, stride, every way with the plain bow
   const push = { bow: '', act: 'push' }, six = { ...push, talis: ['omen.hunt', 'look', 'spring', 'bold', 'heart'] }, v = {};
