@@ -160,6 +160,7 @@ export default {
   "p.crank": "Treuil",
   "p.crank.d": "La charge se remplit {0} fois plus vite",
   "act.hint": "Tap — push",
+  "act.aria": "Poussée",
   "meta.pick": "Choisis-en un",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "un choix de plus",

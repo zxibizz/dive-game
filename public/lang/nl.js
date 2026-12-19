@@ -160,6 +160,7 @@ export default {
   "p.crank": "Lier",
   "p.crank.d": "De lading vult {0} keer zo snel",
   "act.hint": "Tap — push",
+  "act.aria": "Duw",
   "meta.pick": "Kies er een",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "nog een keuze",

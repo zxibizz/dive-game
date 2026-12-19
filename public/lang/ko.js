@@ -160,6 +160,7 @@ export default {
   "p.crank": "윈치",
   "p.crank.d": "충전이 {0}배 빨리 찬다",
   "act.hint": "Tap — push",
+  "act.aria": "밀치기",
   "meta.pick": "하나 고르기",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "선택 한 번 더",

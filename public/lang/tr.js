@@ -160,6 +160,7 @@ export default {
   "p.crank": "Çıkrık",
   "p.crank.d": "Şarj {0} kat hızlı dolar",
   "act.hint": "Tap — push",
+  "act.aria": "İtme",
   "meta.pick": "Birini seç",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "bir seçim daha",

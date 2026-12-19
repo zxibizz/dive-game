@@ -160,6 +160,7 @@ export default {
   "p.crank": "ウインチ",
   "p.crank.d": "充電が {0} 倍の速さでたまる",
   "act.hint": "Tap — push",
+  "act.aria": "押す",
   "meta.pick": "ひとつ選ぶ",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "選択がもう1つ",

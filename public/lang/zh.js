@@ -160,6 +160,7 @@ export default {
   "p.crank": "绞盘",
   "p.crank.d": "蓄力速度是原来的 {0} 倍",
   "act.hint": "Tap — push",
+  "act.aria": "推",
   "meta.pick": "选一个",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "再选一次",

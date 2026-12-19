@@ -161,6 +161,7 @@ export default {
   "p.crank": "Winch",
   "p.crank.d": "The charge builds {0} times as fast",
   "act.hint": "Tap — push",
+  "act.aria": "Push",
   "meta.pick": "Pick one",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "one more pick",

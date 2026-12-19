@@ -41,6 +41,11 @@ export function fresh(old = {}) {
     bow: old && old.bow, deeds: won ? ['win'] : [], links: [], bowWins: {}, vows: [], owed: 0, choice: null,
   });
 }
+// the profile out of a saved game: a `meta` that is not an object (a string, a number, a list) falls back to the record and the wins of the save
+export function profileOf(saved) {
+  const plain = (o) => o && typeof o === 'object' && !Array.isArray(o), s = plain(saved) ? saved : {};
+  return plain(s.meta) ? mend(s.meta) : fresh(s);
+}
 // repair a profile that is missing things or damaged: unknown ids go, what is worn beyond the room comes off
 export function mend(q) {
   q = q && typeof q === 'object' ? q : {};

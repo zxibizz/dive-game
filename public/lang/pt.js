@@ -160,6 +160,7 @@ export default {
   "p.crank": "Molinete",
   "p.crank.d": "A carga enche {0|vez|vezes} mais rápido",
   "act.hint": "Tap — push",
+  "act.aria": "Empurrão",
   "meta.pick": "Escolha um",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "mais uma escolha",

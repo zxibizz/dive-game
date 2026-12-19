@@ -160,6 +160,7 @@ export default {
   "p.crank": "Kołowrót",
   "p.crank.d": "Ładunek napełnia się {0} raza szybciej",
   "act.hint": "Tap — push",
+  "act.aria": "Pchnięcie",
   "meta.pick": "Wybierz jedno",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "jeszcze jeden wybór",

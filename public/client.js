@@ -13,7 +13,7 @@ import { $, on, langSheet, settingsSheet, anySheetOpen, versionLabel, sheet, don
 import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
 import { TINT, PART_TINT, DMG_NAME, cardHtml, partCardHtml, partsPauseHtml, partsChips, ownHtml, pauseHtml, linkBadge, TAL_TINT, VOW_TINT, TAL_IDS, VOW_IDS, talIcon, vowIcon, capIcon, lockIcon, starIcon, checkIcon, moreIcon, talName, vowName, talText, vowText, deedName, deedText, DEED_PRIZE, PRICE_DOTS, kitPauseHtml, talPlaque } from './cards.js';
-import { CAP_MAX, PLAIN, DEED_IDS, fresh, mend, settle, pickOpen, wear, pickBow, vow, kitOf, used, canVow } from './meta.js';
+import { CAP_MAX, PLAIN, DEED_IDS, profileOf, deal, settle, pickOpen, wear, pickBow, vow, kitOf, used, canVow } from './meta.js';
 import { TALIS } from './sim.js';
 import { BOW_IDS, BOW_TINT, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
@@ -22,9 +22,9 @@ addIcons();
 const ask = new URLSearchParams(location.search);
 const SET_KEY = 'dive.settings', SAVE_KEY = 'dive.run';
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
-const progress = load(SAVE_KEY, 1, { best: 0, wins: 0, bow: '', tapped: false });   // bow: the part of the crossbow chosen at home; tapped: the push has been used once; meta: the profile of meta.js
+const saved = load(SAVE_KEY, 1, null), progress = Object.assign({ best: 0, wins: 0, bow: '', tapped: false }, saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {});   // bow: the part of the crossbow chosen at home; tapped: the push has been used once; meta: the profile of meta.js
 delete progress.seen;   // an old save may carry it; it is not written any more
-let P = progress.meta ? mend(progress.meta) : fresh(progress);   // an old save (no `meta`) makes a fresh profile that keeps the record, the wins and the part
+let P = deal(profileOf(progress), Math.random);   // an old save (no `meta`) makes a fresh profile that keeps the record, the wins and the part
 const CHECKS = ['bot', 'at', 'seed', 'cards', 'bow', 'act', 'talis', 'vows'];
 const commit = () => { if (CHECKS.some((k) => ask.has(k))) return; Object.assign(progress, { best: P.best, wins: P.wins, bow: P.bow, meta: P }); save(SAVE_KEY, progress); };
 const saveSettings = () => save(SET_KEY, settings);
@@ -137,7 +137,7 @@ const lift = (e) => { if (!e || e.pointerId === finger.id) Object.assign(finger,
 document.addEventListener('pointerup', (e) => { if (e.pointerId === finger.id && !finger.moved && e.timeStamp - finger.t0 < TAP) press(); lift(e); });
 document.addEventListener('pointercancel', lift);
 const KEY = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
-addEventListener('keydown', (e) => { if (KEY[e.code]) { keys.add(e.code); hint = false; } if (e.code === 'Escape') pause(); if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(); } });
+addEventListener('keydown', (e) => { if (KEY[e.code]) { keys.add(e.code); hint = false; } if (e.code === 'Escape') pause(); if (e.code === 'Space' && mode === 'play') { e.preventDefault(); if (!e.repeat) press(); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); lift(); });
 function push() {
@@ -151,7 +151,7 @@ function push() {
 let giveBlink = false, checking = false, mode = 'home', g = null, hint = true, auto = null, pickBy = null, left = 0, endT = 0, shown = '', waitT = 0, counted = false;
 const STEP = 1 / 60, FAST = Math.min(6, Number(ask.get('fast')) || 1);   // ?fast=3 runs the game three times as fast (for checks)
 if (ask.has('bot') || ask.has('peek')) { window.dive = () => g; window.diveCards = () => cards(); }   // for checks: the state of the game from the console, and the cards drawn again from `g.pick`
-const btn = $('act');   // the push button: hidden on every other screen, the battle shows it again
+const btn = $('act'); btn.setAttribute('aria-label', t('act.aria'));   // the push button: hidden on every other screen, the battle shows it again
 const show = (...ids) => { btn.hidden = true; for (const id of ['home', 'pause', 'end', 'pick', 'hud', 'build']) $(id).hidden = !ids.includes(id); };
 const kit = () => {   // the profile's kit; ?bow=, ?act=, ?talis=a,b and ?vows=a,b are for checks
   const k = kitOf(P);
@@ -167,7 +167,7 @@ function start() {
   cam.set = false;
   checking = CHECKS.some((k) => ask.has(k));   // a run set up by the address is not a record
   auto = ask.has('bot') ? bot(ask.get('bot'), 'focus', g.bow) : null; pickBy = ask.has('cards') ? picker(ask.get('cards')) : null;
-  counted = false; hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
+  counted = false; endNews = []; endBefore = null; hidePlaque(); fx.length = 0; left = 0; endT = 0; run = 0; hint = true; shown = ''; lift(); keys.clear();
   quality.reset(); cards();
 }
 function cards() {
@@ -217,10 +217,15 @@ function actButton() {
   if (g.actReady && !readyWas) blink('pop');
   readyWas = g.actReady;
 }
+let endNews = [], endBefore = null;
+function count() {   // a run is counted the moment it is over, once; the screen of the end comes later
+  if (!g || !g.over || checking || counted) return;
+  counted = true; endBefore = P; const r = settle(P, g, Math.random); P = r.p; endNews = r.deeds; commit();
+}
 function update(dt) {
   if (mode === 'pick') { if (waitT > 0 && (waitT -= dt) <= 0) $('pick').classList.remove('wait'); if (pickBy && waitT <= 0 && (endT += dt) > 0.5) { endT = 0; take(pickBy(g)); } return; }
   if (mode !== 'play') return;
-  if (g.over) { if ((endT += dt) > 0.9) finish(); return; }
+  if (g.over) { count(); if ((endT += dt) > 0.9) finish(); return; }
   left += dt * FAST;
   while (left >= STEP && !g.over && !g.pick) {
     left -= STEP;
@@ -230,6 +235,7 @@ function update(dt) {
     for (const e of g.events) { effect(e); if (SOUND[e.k]) SOUND[e.k](e); if (e.k === 'give') giveBlink = true; if (e.k === 'bonus') bonus(e); if (e.k === 'second') secondFlash(); }
     g.events.length = 0;
   }
+  count();
   if ((runT += dt) > 0.4 && !g.me.queue) { run = 0; runT = 0; }
   hud(); actButton();
   if (giveBlink) { giveBlink = false; const h = $('hearts').children[g.me.hp]; if (h) { h.classList.remove('gv'); void h.offsetWidth; h.classList.add('gv'); } }   // a heart paid, not lost to a blow: it blinks, nothing shakes
@@ -257,7 +263,7 @@ function draw(dt) {
       }
       const br = btn.hidden ? null : btn.getBoundingClientRect(), bottom = br ? br.top * dpr - 12 * dpr : h - 28 * dpr;
       const bw = Math.min(w - 16 * dpr, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 28 * dpr), bh = lines.length * lh + 16 * dpr, bx = w / 2 - bw / 2, by = bottom - bh;
-      ctx.fillStyle = 'rgba(14,26,16,.78)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14 * dpr); ctx.fill();
+      ctx.fillStyle = 'rgba(14,26,16,.78)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 14 * dpr); else ctx.rect(bx, by, bw, bh); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.92)'; lines.forEach((l, i) => ctx.fillText(l, w / 2, by + 8 * dpr + lh * (i + 0.5)));
       ctx.textBaseline = 'alphabetic';
     }
@@ -412,10 +418,10 @@ on('btnOwed', () => {
 });
 for (const s of [talSheet, deedSheet, vowSheet, choiceSheet]) { const o = s.el; new MutationObserver(() => { if (o.hidden) homeRows(), bows(); }).observe(o, { attributes: true, attributeFilter: ['hidden'] }); }
 function finish() {
-  const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1, before = P;
+  const won = g.over === 'won', sum = Object.values(g.dealt).reduce((a, b) => a + b, 0) || 1, before = endBefore || P;
   mode = 'end'; lift(); hidePlaque();
-  let news = [];
-  if (!checking && !counted) { counted = true; const r = settle(P, g, Math.random); P = r.p; news = r.deeds; commit(); }
+  count();
+  const news = endNews; endNews = [];
   $('endT').textContent = t(g.over);
   $('endS').textContent = `${t('room')} ${g.part.i + 1} / ${ROOMS.length} · ${clock(g.t)} · ${t('hits')}: ${g.hits}`;
   $('endB').innerHTML = partsChips(g, bowIcon, bowName, BOW_TINT[g.bow || '']) + ownHtml(g);

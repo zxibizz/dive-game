@@ -160,6 +160,7 @@ export default {
   "p.crank": "Ворот",
   "p.crank.d": "Заряд копится в {0} раза быстрее",
   "act.hint": "Коснись — толчок",
+  "act.aria": "Толчок",
   "meta.pick": "Выбери одно",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "ещё выбор",

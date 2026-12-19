@@ -160,6 +160,7 @@ export default {
   "p.crank": "Winde",
   "p.crank.d": "Die Ladung füllt sich {0}-mal so schnell",
   "act.hint": "Tap — push",
+  "act.aria": "Stoß",
   "meta.pick": "Wähle eins",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "noch eine Wahl",

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOWS, KINDS, LINKS, POWER, RULES, TALIS, VOWS, WAYS, create, step, choose, reroll, offer, play } from '../public/sim.js';
-import { CAP, CAP_MAX, DEEDS, DEED_IDS, BOW_IDS, TALIS_IDS, fresh, mend, settle, deal, pickOpen, wear, pickBow, vow, kitOf, used } from '../public/meta.js';
+import { CAP, CAP_MAX, DEEDS, DEED_IDS, BOW_IDS, TALIS_IDS, fresh, mend, profileOf, settle, deal, pickOpen, wear, pickBow, vow, kitOf, used } from '../public/meta.js';
 
 const dt = 1 / 60;
 const seeded = (s = 7) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -368,5 +368,22 @@ test('without talismans and vows the run is what it was', () => {
   for (const [bow, cards, seed, over, t, room, hits, kills] of was) for (const extra of [{}, { talis: [], vows: [] }]) {
     const g = play('play', cards, seed, 1200, { bow, act: 'push', ...extra });
     assert.deepEqual([g.over, g.t.toFixed(3), g.room, g.hits, g.kills], [over, t.toFixed(3), room, hits, kills]);
+  }
+});
+
+test('a save with a damaged meta falls back to the record and the wins', () => {
+  for (const bad of ['junk', 7, [1, 2], true, null]) {
+    const p = profileOf({ best: 5, wins: 2, bow: 'needle', meta: bad });
+    assert.equal(p.best, 5); assert.equal(p.wins, 2); assert.equal(p.bow, 'needle');
+  }
+  assert.equal(profileOf({ best: 4, wins: 0, meta: { best: 6, wins: 1 } }).best, 6);   // a good meta is believed
+});
+test('a save that is not an object does not break the load', () => {
+  for (const bad of [null, undefined, 'x', 3, []]) { const p = profileOf(bad); assert.equal(p.best, 0); assert.equal(p.wins, 0); }
+});
+test('a choice owed with a lost or broken choice is dealt again', () => {
+  for (const choice of [null, 'junk', [], ['nope']]) {
+    const p = deal(profileOf({ meta: { ...fresh(), owed: 1, choice } }), seeded());
+    assert.equal(p.owed, 1); assert.ok(p.choice && p.choice.length > 0);
   }
 });

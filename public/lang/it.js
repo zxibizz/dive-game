@@ -160,6 +160,7 @@ export default {
   "p.crank": "Argano",
   "p.crank.d": "La carica si riempie {0} volte più in fretta",
   "act.hint": "Tap — push",
+  "act.aria": "Spinta",
   "meta.pick": "Scegline uno",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "un'altra scelta",

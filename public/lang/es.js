@@ -160,6 +160,7 @@ export default {
   "p.crank": "Torno",
   "p.crank.d": "La carga se llena {0} veces más rápido",
   "act.hint": "Tap — push",
+  "act.aria": "Empujón",
   "meta.pick": "Elige uno",
   "meta.deed.l": "{0} → {1}",
   "meta.more": "otra elección",
