@@ -1,6 +1,6 @@
 // The picture of the fight: one unbroken world seen through a camera that follows the hero upwards, drawn from sprites (public/art);
 // the warnings of attacks are drawn last, on top of everything, so that nothing hides them. Only what is in view is drawn.
-import { W, RULES, POWER, SECTOR, MOVES, dashEnd, gateRow, targets, has } from './sim.js';
+import { W, VIEW, RULES, POWER, SECTOR, MOVES, dashEnd, gateRow, targets, has } from './sim.js';
 import { TINT, HOW, icon } from './cards.js';
 import { t } from './kit/i18n.js';
 
@@ -290,7 +290,7 @@ function pats(g, px) {
 }
 const FILL = ['#5f9a2a', '#cfa66a', '#3b3b42'];
 function floor(g, s, box) {
-  const k = box.k, px = Math.max(64, Math.round(TILE * k)), p = pats(g, px), parts = s.parts, oy = Math.round(-cam.top * k), ox = Math.round(box.x);
+  const k = box.k, px = Math.max(64, Math.round(TILE * k)), p = pats(g, px), parts = s.parts, oy = Math.round(-cam.top * k), ox = Math.round(box.x - cam.left * k);
   const dy = (y) => Math.round(y * k) + oy, end = floorEnd(s), bot = end === Infinity ? box.h : Math.min(box.h, dy(end));
   const bp = place(Math.min(...parts.map((o) => o.i))), seam = [0, 1, 2].map((q) => { const o = parts.find((r) => place(r.i) === q); return o && q > bp ? dy(o.bottom) : null; });
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -301,7 +301,7 @@ function floor(g, s, box) {
   };
   const base = (q, a, b) => fill(p[FLOOR[q]], FILL[q], a, b, 0, box.w, ox);
   base(bp, 0, bot);
-  if (p.path && bp === 0) { const a = seam[1] != null ? seam[1] - Math.round(1.5 * k) : 0, x0 = ox + Math.round(W / 2 * k - px / 2); fill(p.path, null, a, bot, x0, x0 + px, x0); }
+  if (p.path && bp === 0) { const a = seam[1] != null ? seam[1] - Math.round(1.5 * k) : 0, x0 = ox + Math.round(W / 2 * k - px / 2); if (x0 < box.w && x0 + px > 0) fill(p.path, null, a, bot, x0, x0 + px, x0); }
   const band = Math.round(1.5 * k), N = 6;
   for (const q of [1, 2]) {
     const sy = seam[q]; if (sy == null || sy - band > bot) continue;
@@ -312,12 +312,14 @@ function floor(g, s, box) {
   g.restore();
 }
 
-// ---------- the camera: along y only; the hero stands at 60% of the height, and the view does not sink below the start ----------
-export const cam = { top: 0, set: false };
+// ---------- the camera: it follows her along y and sideways (VIEW units of the W-wide field are seen), it does not turn; the hero stands at 60% of the height, and the view does not sink below the start ----------
+export const cam = { top: 0, left: 0, set: false };
 const floorEnd = (g) => { const low = g.parts.reduce((a, o) => (o.bottom > a.bottom ? o : a)); return low.back.ops.length ? Infinity : low.bottom + 2; };
 export function follow(g, box, dt, snap) {
-  const vh = box.h / box.k, want = Math.min(g.me.y - vh * 0.6, floorEnd(g) - vh);
-  if (snap || !cam.set || dt <= 0) { cam.top = want; cam.set = true; } else cam.top += (want - cam.top) * (1 - Math.exp(-dt / 0.15));
+  const vh = box.h / box.k, vw = box.w / box.k, want = Math.min(g.me.y - vh * 0.6, floorEnd(g) - vh);
+  const EDGE_SEEN = 0.8, wantX = vw >= W ? (W - vw) / 2 : Math.max(-EDGE_SEEN, Math.min(W - vw + EDGE_SEEN, g.me.x - vw / 2));   // a wide screen: the field stands in the middle
+  if (snap || !cam.set || dt <= 0) { cam.top = want; cam.left = wantX; cam.set = true; }
+  else { const a = 1 - Math.exp(-dt / 0.15); cam.top += (want - cam.top) * a; cam.left += (wantX - cam.left) * a; }
 }
 
 const PICS = {};
@@ -667,13 +669,13 @@ export function draw(g, s, box, dt, stick) {
   follow(s, box, dt, false);
   let shx = 0, shy = 0;   // the push of the camera: the floor and everything on it shift together
   if (KICK > 0.004) { shx = Math.sin(NOW * 83) * KICK; shy = Math.cos(NOW * 71) * KICK; KICK *= Math.exp(-dt * 9); } else KICK = 0;
-  const top0 = cam.top, box0 = box; cam.top += shy; if (shx) box = { ...box, x: box.x + shx * box.k };
+  const top0 = cam.top, left0 = cam.left; cam.top += shy; cam.left += shx;
   const bl = s.own.shot; BK = bl && bl.way === 'blood' ? Math.max(0, Math.min(1, (RULES.hearts - s.me.hp) / (RULES.hearts - 1))) : 0;
-  const vh = box.h / box.k, y0 = cam.top - 3, y1 = cam.top + vh + 4, parts = s.parts, m = s.me;
-  const seen = (y, r = 0) => y + r >= y0 && y - r <= y1;
+  const vh = box.h / box.k, y0 = cam.top - 3, y1 = cam.top + vh + 4, x0 = cam.left - 3, x1 = cam.left + box.w / box.k + 3, parts = s.parts, m = s.me;
+  const seen = (y, r = 0, x = null) => y + r >= y0 && y - r <= y1 && (x === null || (x + r >= x0 && x - r <= x1));
   floor(g, s, box);
   g.save();
-  g.translate(box.x, -cam.top * box.k); g.scale(box.k, box.k); g.lineCap = g.lineJoin = 'round';
+  g.translate(box.x - cam.left * box.k, -cam.top * box.k); g.scale(box.k, box.k); g.lineCap = g.lineJoin = 'round';
   const end = floorEnd(s);
   // fire on the ground, one path for all: burning ground (scorch, traps) is a big flame on a scorch mark; the hero's own trail is only small embers, so the floor under the creatures stays clear
   if (s.puffs.length) {
@@ -700,10 +702,10 @@ export function draw(g, s, box, dt, stick) {
   // everything that stands: a list ordered by the feet
   L.length = 0; pn = 0; FIG.length = 0; fn_ = 0;
   fig(m.x, m.y + 0.38, 1.1, 1.8);
-  for (const f of s.foes) if (seen(f.y, 3)) fig(f.x, f.y + f.r * 0.7, f.kind === 'boss' ? 3 : 1.4, HEIGHT_OF[f.kind]);
+  for (const f of s.foes) if (seen(f.y, 3, f.x)) fig(f.x, f.y + f.r * 0.7, f.kind === 'boss' ? 3 : 1.4, HEIGHT_OF[f.kind]);
   for (const p of parts) {
     const pl = place(p.i);
-    for (const o of p.rocks) if (seen(o.y, o.r + 1.5)) for (const q of propsOf(o, pl)) put(q.foot, drawProp, q);
+    for (const o of p.rocks) if (seen(o.y, o.r + 1.5, o.x)) for (const q of propsOf(o, pl)) put(q.foot, drawProp, q);
     for (const w of [p.gate, p.back]) {
       if (!seen(w.y, 2) || (w === p.back && p.back.ops.length)) continue;
       const gt = gateOf(w), up = parts.find((o) => o.i === p.i + 1), sealed = w === p.gate ? up && up.back.sealed : true, shutAll = w === p.gate ? !p.gate.open || sealed : true;
@@ -714,13 +716,14 @@ export function draw(g, s, box, dt, stick) {
   }
   const j0 = Math.floor(y0 / 1.9) - 1, j1 = Math.ceil(Math.min(y1, end) / 1.9);
   for (let j = j0; j <= j1; j++) for (let side = 0; side < 2; side++) {
+    if (side ? x1 < W - 1.5 : x0 > 1.5) continue;   // that edge is out of the frame
     const yy = j * 1.9 + 1.1; if (yy > end + 0.5) continue;
     const e = edgeProps(j, side, placeAt(parts, yy)); put(e.foot - 3, drawBack, e.back); put(e.foot, drawProp, e);
   }
   if (s.prize && seen(s.prize.y, 2)) put(s.prize.y + 0.8, drawGlowChest, s.prize);
   for (const k of s.gins) put(k.y - 0.2, drawGin, k);
   for (const b of s.bombs) put(b.y + 0.3, drawBomb, b);
-  for (const f of s.foes) if (seen(f.y, 3)) put(f.y + f.r * 0.7, drawFoe, f, dt);
+  for (const f of s.foes) if (seen(f.y, 3, f.x)) put(f.y + f.r * 0.7, drawFoe, f, dt);
   for (const o of s.pets) put(o.y + 0.5, drawPet, o);
   for (const w of s.twins) put(w.y + 0.38, drawTwin, w);
   if (dt > 0 && m.moving && (hero.dust += dt) > 0.11) { hero.dust = 0; dust(m.x - m.dx * 0.2, m.y + 0.35, 0.16); }
@@ -735,7 +738,7 @@ export function draw(g, s, box, dt, stick) {
   for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t >= fx[i].life) fx.splice(i, 1);
   // the attacks, last: the same red sectors and lanes, circles on the ground, and what falls into them
   for (const f of s.foes) {
-    if (f.kind === 'clam' && f.cast) for (const c of f.cast) { g.globalAlpha = 0.45; g.strokeStyle = C.bad; g.lineWidth = 0.06; g.setLineDash([0.18, 0.14]); disc(g, c.x, c.y, MOVES.trail.r); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }   // the flower's circles still to come, faint: they read in order
+    if (f.kind === 'clam' && f.cast) for (const c of f.cast) { g.globalAlpha = 0.45; g.strokeStyle = C.bad; g.lineWidth = 0.08; g.setLineDash([0.2, 0.14]); disc(g, c.x, c.y, MOVES.trail.r); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }   // the flower's circles still to come, faint: they read in order
     if (f.move === 'leap' && (f.act === 'wind' || f.air)) {   // the mushroom's leap: the circle where it will land, growing; in the air it is full and beats
       circle(g, f.tx, f.ty, MOVES.leap.r, f.air ? 1 : 1 - f.t / f.full);
       if (f.air) { g.globalAlpha = 0.5 + 0.5 * Math.sin(NOW * 30); g.strokeStyle = '#fff'; g.lineWidth = 0.05; disc(g, f.tx, f.ty, MOVES.leap.r * 0.92); g.stroke(); g.globalAlpha = 1; }
@@ -751,7 +754,7 @@ export function draw(g, s, box, dt, stick) {
     g.save(); g.translate(f.x, f.y); g.rotate(f.a);
     if (f.kind === 'crab') {
       const shape = (r) => { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, -SECTOR.half, SECTOR.half); g.closePath(); };
-      g.fillStyle = 'rgba(255,90,74,.22)'; shape(SECTOR.r); g.fill(); g.strokeStyle = C.bad; g.lineWidth = 0.07; g.stroke();
+      g.fillStyle = 'rgba(255,90,74,.22)'; shape(SECTOR.r); g.fill(); g.strokeStyle = C.bad; g.lineWidth = 0.09; g.stroke();
       g.fillStyle = 'rgba(255,90,74,.45)'; shape(SECTOR.r * k); g.fill();
     } else {
       if (f.kind === 'boss' && f.move && f.move !== 'ram' && f.move !== 'chain') { g.restore(); continue; }   // the other moves of the boss have their own marks (circles, strips)
@@ -768,19 +771,19 @@ export function draw(g, s, box, dt, stick) {
   for (const z of s.zones) if (z.by !== 'stomp') fall(g, boss || z.by === 'rocks' ? 'boulder' : 'spit', z.x, z.y, z.r, Math.min(1, z.t / z.full));   // a stomp comes from the golem's foot, nothing falls
   if (s.bubble) fall(g, 'boulder', s.bubble.x, s.bubble.y, RULES.bubbleR, Math.min(1, s.bubble.t / RULES.bubble));
   g.restore();
-  cam.top = top0;
-  pointers(g, s, box0, NOW);
+  cam.top = top0; cam.left = left0;
+  pointers(g, s, box, NOW);
   if (stick) {
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = stick.r * 0.06; disc(g, stick.x, stick.y, stick.r); g.stroke();
     g.fillStyle = 'rgba(255,255,255,.5)'; disc(g, stick.x + stick.dx * stick.r * 0.6, stick.y + stick.dy * stick.r * 0.6, stick.r * 0.42); g.fill();
   }
 }
 function lane(g, l, half, k) {   // a strip from the origin along x: pale fill, red edge, a stronger fill growing to the blow
-  g.fillStyle = 'rgba(255,90,74,.2)'; g.fillRect(0, -half, l, half * 2); g.strokeStyle = C.bad; g.lineWidth = 0.07; g.strokeRect(0, -half, l, half * 2);
+  g.fillStyle = 'rgba(255,90,74,.2)'; g.fillRect(0, -half, l, half * 2); g.strokeStyle = C.bad; g.lineWidth = 0.09; g.strokeRect(0, -half, l, half * 2);
   if (k > 0) { g.fillStyle = 'rgba(255,90,74,.4)'; g.fillRect(0, -half, l * k, half * 2); }
 }
 function circle(g, x, y, r, k, rev) {   // rev: turned by the push, it is the hero's now, not red
-  g.fillStyle = rev ? 'rgba(159,232,255,.2)' : 'rgba(255,90,74,.2)'; disc(g, x, y, r); g.fill(); g.strokeStyle = rev ? C.own : C.bad; g.lineWidth = 0.07; g.stroke();
+  g.fillStyle = rev ? 'rgba(159,232,255,.2)' : 'rgba(255,90,74,.2)'; disc(g, x, y, r); g.fill(); g.strokeStyle = rev ? C.own : C.bad; g.lineWidth = 0.09; g.stroke();
   g.fillStyle = rev ? 'rgba(159,232,255,.42)' : 'rgba(255,90,74,.42)'; disc(g, x, y, r * Math.min(1, k)); g.fill();
 }
 function fall(g, n, x, y, r, k) {   // a drop or a stone falls from above; the shadow on the ground grows as it comes
@@ -894,12 +897,17 @@ function drawSign(g, o, y) {   // what the next part gives, large enough to read
 
 // ---------- arrows at the edge of the screen: the prize, then the gates, and the creatures that are awake out of sight ----------
 function pointers(g, s, box, now) {
-  const top = box.top, bot = box.h - box.bot, at = (x, y) => [box.x + x * box.k, (y - cam.top) * box.k];
+  const top = box.top, bot = box.h - box.bot, d = box.dpr || 1, at = (x, y) => [box.x + (x - cam.left) * box.k, (y - cam.top) * box.k];
   const one = (x, y, c, size) => {
-    const [sx, sy] = at(x, y);
-    if (sy >= top && sy <= bot) return;
-    const up = sy < top, px = Math.max(box.x + size * 2, Math.min(box.x + W * box.k - size * 2, sx)), py = up ? top + size : bot - size, bob = Math.sin(now * 6) * size * 0.2 * (up ? -1 : 1);
-    g.save(); g.translate(px, py + bob); if (!up) g.rotate(Math.PI);
+    const [sx, sy] = at(x, y), inY = sy >= top && sy <= bot, inX = sx >= 0 && sx <= box.w;
+    if (inY && inX) return;
+    const m = size * 2, up = sy < top, side = inY || (sy >= top && sy <= bot) ? (sx < 0 ? -1 : 1) : 0;
+    // sideways: at the edge, below the row of cards (and the pause button above it), above the push button on the right
+    let px, py, rot = 0;
+    if (!inY) { px = Math.max(m, Math.min(box.w - m, sx)); if (!up) px = Math.min(px, box.w - 96 * d - size); py = up ? top + size : bot - size; rot = up ? 0 : Math.PI; }
+    else { px = side < 0 ? m : box.w - m; py = Math.max(top + 42 * d + size, Math.min(bot - size - (side > 0 ? 104 * d : 0), sy)); rot = side < 0 ? -Math.PI / 2 : Math.PI / 2; }
+    const bob = Math.sin(now * 6) * size * 0.2;
+    g.save(); g.translate(px + (inY ? -side * bob : 0), py + (inY ? 0 : up ? -bob : bob)); g.rotate(rot);
     g.fillStyle = c; g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = size * 0.2; g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.9, size * 0.7); g.lineTo(0, size * 0.25); g.lineTo(-size * 0.9, size * 0.7); g.closePath(); g.stroke(); g.fill();
     g.restore();
   };

@@ -14,7 +14,7 @@ import { perfStrip } from './kit/perf.js';
 import { W, ROOMS, RULES, POWER, create, step, act, reflex, choose, reroll, bot, picker } from './sim.js';
 import { TINT, PART_TINT, DMG_NAME, cardHtml, partCardHtml, partsPauseHtml, partsChips, ownHtml, pauseHtml, linkBadge, TAL_TINT, VOW_TINT, TAL_IDS, VOW_IDS, talIcon, vowIcon, capIcon, lockIcon, starIcon, checkIcon, moreIcon, talName, vowName, talText, vowText, deedName, deedText, DEED_PRIZE, PRICE_DOTS, kitPauseHtml, talPlaque } from './cards.js';
 import { CAP_MAX, PLAIN, DEED_IDS, profileOf, deal, settle, pickOpen, wear, pickBow, vow, kitOf, used, canVow } from './meta.js';
-import { TALIS } from './sim.js';
+import { TALIS, VIEW } from './sim.js';
 import { BOW_IDS, BOW_TINT, bowName, bowText, bowIcon } from './bows.js';
 import { draw as drawFight, effect, fx, cam } from './view.js';
 
@@ -31,7 +31,7 @@ const saveSettings = () => save(SET_KEY, settings);
 initAudio(settings);
 
 // ---------- sound: every attack being shown has a voice of its own ----------
-const panOf = (x) => ((x ?? W / 2) / W - 0.5) * 0.8;
+const panOf = (x) => (x == null ? 0 : Math.max(-1, Math.min(1, ((x - cam.left) / (box.w / box.k) - 0.5) * 1.6)) * 0.5);   // from the screen that is seen, not from the field
 let run = 0, runT = 0;
 const last = {}, soft = (k, f) => { const now = performance.now(); if (now - (last[k] || 0) > 60) { last[k] = now; f(); } };   // many at once sound as one
 const SOUND = {
@@ -109,9 +109,9 @@ let c = null, box = { x: 0, k: 1, w: 1, h: 1, top: 0, bot: 0 };
 const quality = new Quality();
 function resize() {
   c = makeCanvas(document.body, c, { quality: quality.value, maxDpr: 3 });
-  const k = Math.min(view.w / W, view.h / 16);   // the world fills the screen; on a wide one it stands in the middle
+  const k = Math.min(view.w / VIEW, view.h / 16);   // VIEW units across the screen; the camera follows her sideways, and on a wide screen the field stands in the middle
   cam.set = false;   // after a turn of the screen the camera stands in place at once
-  box = { x: ((view.w - k * W) / 2) * c.dpr, k: k * c.dpr, w: c.W, h: c.H, top: (view.top + 54) * c.dpr, bot: (view.insets.b + 12) * c.dpr };
+  box = { x: 0, dpr: c.dpr, k: k * c.dpr, w: c.W, h: c.H, top: (view.top + 54) * c.dpr, bot: (view.insets.b + 12) * c.dpr };
 }
 initShell({ resize });
 
@@ -252,11 +252,11 @@ function draw(dt) {
     drawFight(ctx, g, box, mode === 'play' ? dt : 0, s);
     if (mode === 'play' && g.act && g.actReady && !progress.tapped && !hint && g.foes.some((f) => !f.sleep && f.born <= 0 && f.hp > 0 && Math.hypot(f.x - g.me.x, f.y - g.me.y) < POWER.push + f.r)) {
       ctx.save(); ctx.textAlign = 'center'; ctx.font = `800 ${19 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.fillStyle = '#9fe8ff';
-      const y = (g.me.y - cam.top) * box.k - 2.6 * box.k; ctx.strokeText(t('act.hint'), w / 2, y); ctx.fillText(t('act.hint'), w / 2, y); ctx.restore();
+      const y = (g.me.y - cam.top) * box.k - 2.6 * box.k; const hw = ctx.measureText(t('act.hint')).width / 2 + 8 * dpr, hx = Math.max(hw, Math.min(w - hw, (g.me.x - cam.left) * box.k)); ctx.strokeText(t('act.hint'), hx, y); ctx.fillText(t('act.hint'), hx, y); ctx.restore();
     }
     if (hint && mode === 'play' && g.part.i < 1) {   // on a dark plaque at the bottom, above the push button: never over the chest, the gate or the creatures
       ctx.font = `700 ${16 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const words = t('hint').split(' '), lines = [''], max = Math.min(box.k * W, w) - 56 * dpr, lh = 20 * dpr;
+      const words = t('hint').split(' '), lines = [''], max = w - 56 * dpr, lh = 20 * dpr;
       for (const x of words) { const l = lines.length - 1, tryIt = lines[l] ? lines[l] + ' ' + x : x; if (ctx.measureText(tryIt).width > max && lines[l]) lines.push(x); else lines[l] = tryIt; }
       if (lines.length === 2) {   // two lines of nearly the same length, not a long one and a word
         let best = Infinity;
@@ -290,7 +290,7 @@ function bonus(e) {
   if (e.id === 'second') return;   // it has its own, bigger one
   const el = document.createElement('div');
   el.className = 'bb'; el.style.color = TAL_TINT[e.id] || '#fff'; el.innerHTML = talIcon(e.id);
-  el.style.left = (box.x + e.x * box.k) / c.dpr + 'px'; el.style.top = ((e.y - cam.top) * box.k) / c.dpr - 56 + "px";
+  el.style.left = (box.x + (e.x - cam.left) * box.k) / c.dpr + 'px'; el.style.top = ((e.y - cam.top) * box.k) / c.dpr - 56 + "px";
   el.addEventListener('animationend', () => el.remove()); document.body.append(el);
 }
 function secondFlash() {
