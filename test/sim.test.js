@@ -189,3 +189,25 @@ test('a creature behind a wall of rocks goes round it to the hero', () => {
     assert.ok(near < 2.2, `crab from ${side} came within ${near.toFixed(1)}`);
   }
 });
+
+test('into the next part: the second charge of blood, the doubles and the second rays do not go along', () => {
+  const g = create(4), b = bot('play', 'focus'), p = picker('focus');
+  let guard = 0;
+  while (!g.next && guard++ < 60 * 1500) frame(g, b, p);
+  assert.ok(g.next, 'the gate is open');
+  const before = g.part.i;
+  while (g.part.i === before && guard++ < 60 * 1800) {
+    g.me.over = 0.7; g.twins.push({ id: ++g.id, x: g.me.x, y: g.me.y, t: 0, life: 5, cd: 0.3 }); g.echoRays.push({ copy: true });
+    frame(g, b, p);
+  }
+  assert.equal(g.part.i, before + 1);
+  assert.equal(g.me.over, 0, 'no charge left over'); assert.equal(g.twins.length, 0); assert.equal(g.echoRays.length, 0);
+});
+
+test('a card of the same way a step higher keeps the counters of its place; another card clears them', () => {
+  const g = create(2); g.own.shot = { way: 'hunt', step: 1 }; g.cnt.shot = 5;
+  g.pick = [{ way: 'hunt', slot: 'shot', step: 2 }, { way: 'pack', slot: 'shot', step: 1, swap: 'hunt' }, { id: 'breath' }];
+  choose(g, 0); assert.equal(g.cnt.shot, 5);
+  g.pick = [{ way: 'pack', slot: 'shot', step: 2, swap: 'hunt' }, { id: 'breath' }, { id: 'breath' }];
+  choose(g, 0); assert.equal(g.cnt.shot, 0);
+});

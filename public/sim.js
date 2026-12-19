@@ -193,7 +193,7 @@ export function choose(g, i) {
       g.pets = g.pets.filter((p) => p.src !== c.slot); g.me.over = 0;
       if (c.slot === 'run') { g.twins = []; g.puffs = g.puffs.filter((p) => p.src !== 'run'); }
     }
-    g.own[c.slot] = { way: c.way, step: c.step }; g.cnt[c.slot] = 0;
+    g.own[c.slot] = { way: c.way, step: c.step }; if (!old || old.way !== c.way) g.cnt[c.slot] = 0;   // the counters go only with another card, not with a higher step of the same
     noteOwn(g);
   }
   g.pick = null;
@@ -409,8 +409,8 @@ function enter(g) {   // the hero has gone into the next part: the way back is s
   const p = g.next;
   g.part = p; g.next = null; p.back.sealed = true; g.room = p.i; g.clean = true;
   g.parts = g.parts.filter((o) => o.i >= p.i - 1);
-  g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.later = []; g.snare = null;
-  Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0 });
+  g.puffs = []; g.bombs = []; g.gins = []; g.pets = []; g.bolts = []; g.later = []; g.snare = null; g.twins = []; g.echoRays = [];
+  Object.assign(g.me, { charge: 0, queue: 0, still: 0, spool: 0, dist: 0, brace: 0, over: 0 });
   springUp(g);
   if (g.act) { g.actReady = true; g.actFill = 1; g.actN = 0; g.events.push({ k: 'actready' }); }   // the act is ready at the start of every part
   seal(g); g.events.push({ k: 'seal', y: p.bottom }, { k: 'room', n: p.i });
