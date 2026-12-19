@@ -34,7 +34,7 @@ export const W = 16, VIEW = 12, BOSS_LEN = 13.5;   // the field is W wide, the s
 export const RULES = {
   speed: 5.2, hearts: 6, hurt: 1.1,          // seconds of safety after a hit
   aim: 0.12, every: 0.45, bolt: 14, dmg: 1.5, reach: 8, wake: 7.5,   // nothing further than `reach` is shot or struck by the hero; a group wakes when she is nearer than `wake`
-  chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.5, farWait: 1.3,   // a full charge is a run of 4.5 units close to a creature; farther from them (while any is awake) it comes at `far` of that speed
+  chargeRun: 4.5, chargeMin: 0.3, volley: 7, volleyDmg: 1.8, close: 2.6, far: 0.5,   // a full charge is a run of 4.5 units close to a creature; farther from them (while any is awake) it comes at `far` of that speed
   still: 2, bubble: 1, bubbleR: 1.15,
   slots: 4, rerolls: 2, breath: 2, spring: 2, danger: 1.25,
 };
@@ -1204,7 +1204,7 @@ function creature(g, f, dt) {
   if (f.daze > 0) { if ((f.daze -= dt) <= 0) { f.daze = 0; g.events.push({ k: 'dazeend', id: f.id, x: f.x, y: f.y }); } return; }
   if (f.shove) return;
   if (f.ice > 0) { if ((f.ice -= dt) <= 0) f.warm = 1.2; return; }
-  f.wait -= dt * (d - f.r > RULES.close + 1.4 ? RULES.farWait : 1);   // from afar a creature is readier: its next move comes sooner when she keeps her distance
+  f.wait -= dt;
   const inView = Math.abs(f.y - m.y) <= RULES.reach && (f.kind === 'boss' || Math.abs(f.x - m.x) <= VIEW / 2), ready = f.wait <= 0 && inView && busy(g) < g.part.threats + (vw(g, 'crowd') ? POWER.crowd : 0);   // no attack begins from beyond the screen (up or down by `reach`, to the side by half the view; the boss only up and down)
   const fast = vw(g, 'fast') ? POWER.fastMul : 1;
   const wind = (t, move = '') => { f.act = 'wind'; f.move = move; f.t = f.full = move ? Math.max(MOVES.floor, t * fast) : t * fast; g.events.push({ k: 'wind', kind: f.kind, x: f.x }); };   // a new move never winds shorter than MOVES.floor

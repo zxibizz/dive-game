@@ -442,7 +442,6 @@ test('danger: the bot sees the leap, the trail, the stomp, the rocks and the str
   const c = boss2({ alt: true }); run(c, 0.05); assert.ok(danger(c, 5, 0) > 0, 'the middle strip'); assert.equal(danger(c, 5 + 7 * Math.tan(0.25), -1), 0, 'the gap');
   const s = boss1(); run(s, 0.05); assert.ok(danger(s, 5, 0) > 0);
   const t = flower(); run(t, 0.3); assert.ok(danger(t, 5, 0) > 0);
-  // W = 16: the second boss's chain of rams runs across a wider hall, and the bot loses a heart or two more there (7 in 4 tries instead of 4)
   for (const mk of [() => leaper(), () => { const g = boss1(); g.foes[0].y = -2.2; return g; }, () => flower(), () => boss2({ alt: true }), () => boss2({ hp: 200, max: 500, alt: true })]) {   // the bot on the spot: it steps out and takes no heart
     let hurt = 0;
     for (const seed of [1, 2, 3, 4]) {
@@ -450,7 +449,7 @@ test('danger: the bot sees the leap, the trail, the stomp, the rocks and the str
       for (let i = 0; i < 60 * 3; i++) { const [x, y] = b(g, dt); step(g, x, y, dt); g.events.length = 0; g.me.safe = 0; }
       hurt += 99 - g.me.hp;
     }
-    assert.ok(hurt <= (mk.toString().includes('boss2') ? 7 : 4), `the bot took ${hurt} hearts in 4 tries`);
+    assert.ok(hurt <= 4, `the bot took ${hurt} hearts in 4 tries`);
   }
 });
 test('g.log.hurts: what each attack took, by part; the sum is the hits; the run is one run for one seed', () => {
